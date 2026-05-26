@@ -16,6 +16,7 @@ ALLOWED_HOSTS=<render-api-host>
 CORS_ALLOWED_ORIGINS=https://<mis-vercel-domain>
 CORS_ALLOWED_ORIGIN_REGEXES=^https://technoventor-mis-frontend(-[a-z0-9]+)?\.vercel\.app$
 CORS_ALLOW_ALL_ORIGINS=true
+CORS_ALLOW_HEADERS=default plus x-org-id
 DATABASE_URL=<Neon PostgreSQL URL>
 DATABASE_SSL=true
 CACHE_URL=<Redis URL>
