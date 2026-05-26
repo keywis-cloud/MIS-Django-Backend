@@ -34,6 +34,8 @@ services:
         sync: false
       - key: CORS_ALLOWED_ORIGIN_REGEXES
         value: "^https://technoventor-mis-frontend(-[a-z0-9]+)?\\.vercel\\.app$"
+      - key: CORS_ALLOW_ALL_ORIGINS
+        value: "true"
       - key: CACHE_URL
         sync: false
       - key: CELERY_BROKER_URL
