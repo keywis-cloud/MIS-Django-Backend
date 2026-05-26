@@ -1,0 +1,4 @@
+-r base.txt
+
+gunicorn>=21.2,<21.3
+uvicorn[standard]>=0.28,<0.29

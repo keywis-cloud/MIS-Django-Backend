@@ -1,0 +1,186 @@
+"""
+Labs views.
+Endpoints follow: /api/v1/labs/
+"""
+from django.shortcuts import get_object_or_404
+from rest_framework import generics, status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from drf_spectacular.utils import extend_schema
+
+from apps.core.permissions import IsAuthenticatedWithJWT, IsOrgAdmin
+from apps.labs.models import Lab, LabUser, LabUserRFID
+from apps.labs.serializers import (
+    LabSerializer,
+    LabCreateSerializer,
+    LabUserSerializer,
+    LabUserAddSerializer,
+    LabUserRFIDSerializer,
+    LabUserRFIDCreateSerializer,
+)
+from apps.organisations.models import OrganisationJoinRequest
+from apps.organisations.serializers import OrganisationJoinRequestSerializer
+
+
+@extend_schema(tags=["Labs"])
+class LabListCreateView(generics.ListCreateAPIView):
+    """List all labs in an org or create a new one."""
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def get_serializer_class(self):
+        if self.request.method == "POST":
+            return LabCreateSerializer
+        return LabSerializer
+
+    def get_queryset(self):
+        return Lab.objects.filter(
+            organisation_id=self.kwargs["org_id"],
+            lab_users__user=self.request.user,
+            lab_users__deleted_at__isnull=True,
+        ).distinct()
+
+    def perform_create(self, serializer):
+        from apps.organisations.models import Organisation
+        org = get_object_or_404(Organisation, pk=self.kwargs["org_id"])
+        serializer.save(organisation=org, created_by=self.request.user)
+
+
+@extend_schema(tags=["Labs"])
+class LabDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """Retrieve, update, or soft-delete a lab."""
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def get_serializer_class(self):
+        if self.request.method in ("PUT", "PATCH"):
+            return LabCreateSerializer
+        return LabSerializer
+
+    def get_queryset(self):
+        return Lab.objects.filter(organisation_id=self.kwargs["org_id"])
+
+    def get_object(self):
+        return get_object_or_404(self.get_queryset(), pk=self.kwargs["lab_id"])
+
+    def perform_destroy(self, instance):
+        instance.soft_delete(deleted_by=self.request.user)
+
+
+@extend_schema(tags=["Labs"])
+class AvailableLabListView(generics.ListAPIView):
+    """Previous MIS lab discovery flow: list active labs the user can request to join."""
+
+    permission_classes = [IsAuthenticatedWithJWT]
+    serializer_class = LabSerializer
+
+    def get_queryset(self):
+        return Lab.objects.filter(is_active=True, deleted_at__isnull=True).exclude(
+            lab_users__user=self.request.user,
+            lab_users__deleted_at__isnull=True,
+        ).distinct()
+
+
+@extend_schema(tags=["Labs"])
+class LabJoinRequestCreateView(APIView):
+    """Submit a join request directly from a discovered lab."""
+
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def post(self, request, lab_id):
+        lab = get_object_or_404(Lab, pk=lab_id, is_active=True, deleted_at__isnull=True)
+        join_request, _ = OrganisationJoinRequest.objects.get_or_create(
+            organisation=lab.organisation,
+            lab=lab,
+            user=request.user,
+            defaults={
+                "message": request.data.get("message", ""),
+                "created_by": request.user,
+            },
+        )
+        return Response(OrganisationJoinRequestSerializer(join_request).data, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(tags=["Labs"])
+class LabUserListView(generics.ListAPIView):
+    """List members of a lab."""
+    permission_classes = [IsAuthenticatedWithJWT]
+    serializer_class = LabUserSerializer
+
+    def get_queryset(self):
+        return LabUser.objects.filter(
+            lab_id=self.kwargs["lab_id"],
+        ).select_related("user", "role")
+
+
+@extend_schema(tags=["Labs"])
+class LabUserAddView(APIView):
+    """Add a user to a lab with a role."""
+    permission_classes = [IsAuthenticatedWithJWT, IsOrgAdmin]
+
+    def post(self, request, org_id, lab_id):
+        lab = get_object_or_404(Lab, pk=lab_id, organisation_id=org_id)
+        serializer = LabUserAddSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        from apps.users.models import User
+        from apps.iam.models import Role
+
+        user = get_object_or_404(User, pk=serializer.validated_data["user_id"])
+        role = get_object_or_404(Role, pk=serializer.validated_data["role_id"], organisation_id=org_id)
+
+        lab_user, created = LabUser.objects.get_or_create(
+            lab=lab,
+            user=user,
+            defaults={"role": role, "created_by": request.user},
+        )
+        if not created:
+            lab_user.role = role
+            lab_user.save(update_fields=["role"])
+
+        return Response(
+            LabUserSerializer(lab_user).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+@extend_schema(tags=["Labs"])
+class LabUserRemoveView(APIView):
+    """Remove a user from a lab (soft delete)."""
+    permission_classes = [IsAuthenticatedWithJWT, IsOrgAdmin]
+
+    def delete(self, request, org_id, lab_id, lab_user_id):
+        lab_user = get_object_or_404(LabUser, pk=lab_user_id, lab_id=lab_id)
+        lab_user.soft_delete(deleted_by=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@extend_schema(tags=["Labs - RFID"])
+class LabUserRFIDListCreateView(generics.ListCreateAPIView):
+    """List RFID cards for a lab user, or assign a new card."""
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def get_serializer_class(self):
+        if self.request.method == "POST":
+            return LabUserRFIDCreateSerializer
+        return LabUserRFIDSerializer
+
+    def get_queryset(self):
+        return LabUserRFID.objects.filter(lab_user_id=self.kwargs["lab_user_id"])
+
+    def perform_create(self, serializer):
+        lab_user = get_object_or_404(LabUser, pk=self.kwargs["lab_user_id"])
+        serializer.save(lab_user=lab_user, created_by=self.request.user)
+
+
+@extend_schema(tags=["Labs - RFID"])
+class LabUserRFIDDeleteView(generics.DestroyAPIView):
+    """Deactivate (soft-delete) an RFID card assignment."""
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def get_queryset(self):
+        return LabUserRFID.objects.filter(lab_user_id=self.kwargs["lab_user_id"])
+
+    def get_object(self):
+        return get_object_or_404(self.get_queryset(), pk=self.kwargs["pk"])
+
+    def perform_destroy(self, instance):
+        instance.soft_delete(deleted_by=self.request.user)

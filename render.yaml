@@ -1,0 +1,54 @@
+services:
+  - type: web
+    name: mis-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/v1/health/
+    preDeployCommand: python manage.py migrate --noinput && python manage.py collectstatic --noinput && if [ "$SEED_DEMO_DATA" = "true" ]; then python manage.py seed_demo_workflow; fi
+    envVars:
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.production
+      - key: DEBUG
+        value: "False"
+      - key: DATABASE_SSL
+        value: "true"
+      - key: SECURE_SSL_REDIRECT
+        value: "true"
+      - key: GUNICORN_WORKERS
+        value: "2"
+      - key: GUNICORN_THREADS
+        value: "4"
+      - key: SEED_DEMO_DATA
+        value: "true"
+      - key: RUN_MIGRATIONS
+        value: "true"
+      - key: COLLECT_STATIC
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALLOWED_HOSTS
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: CORS_ALLOWED_ORIGIN_REGEXES
+        value: "^https://technoventor-mis-frontend(-[a-z0-9]+)?\\.vercel\\.app$"
+      - key: CACHE_URL
+        sync: false
+      - key: CELERY_BROKER_URL
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: SENTRY_ENVIRONMENT
+        value: production
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
+      - key: R2_ENDPOINT_URL
+        sync: false
+      - key: R2_CUSTOM_DOMAIN
+        sync: false

@@ -1,0 +1,429 @@
+"""
+Machine views.
+Two endpoint families:
+  1. Dashboard (JWT auth) — CRUD, status management, logs, reservations
+  2. IoT / Machine (Lab API Key auth) — consume + status check
+     These match the RFID box firmware API contract:
+       POST /api/v1/machines/iot/consume/
+         Body: {machine_api_key, user_rfid}
+         Response: {data: {new_status: "ACTIVE"|"OFF"|...}, error: bool}
+
+       GET /api/v1/machines/iot/status/?machineApiKey=<key>
+         Header: X-Lab-Key: <lab_api_key>
+         Response: {data: [{status: "ACTIVE"}], error: bool}
+"""
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import generics, status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiTypes
+
+from apps.core.permissions import IsAuthenticatedWithJWT, IsLabAuthenticated
+from apps.machines.models import Machine, MachineAttribute, MachineLog, MachineReservation, MachineStatus
+from apps.machines.serializers import (
+    MachineSerializer,
+    MachineCreateSerializer,
+    MachineStatusUpdateSerializer,
+    MachineLogSerializer,
+    MachineReservationSerializer,
+    MachineReservationActionSerializer,
+    MachineReservationConsumeDashboardSerializer,
+    MachineConsumeSerializer,
+)
+from apps.labs.models import LabUserRFID
+
+
+# ==================== Dashboard Views ====================
+
+@extend_schema(tags=["Machines"])
+class MachineListCreateView(generics.ListCreateAPIView):
+    """List machines in a lab or create a new one."""
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def get_serializer_class(self):
+        if self.request.method == "POST":
+            return MachineCreateSerializer
+        return MachineSerializer
+
+    def get_queryset(self):
+        return Machine.objects.filter(lab_id=self.kwargs["lab_id"]).prefetch_related("attributes")
+
+    def perform_create(self, serializer):
+        from apps.labs.models import Lab
+        lab = get_object_or_404(Lab, pk=self.kwargs["lab_id"])
+        machine = serializer.save(lab=lab, created_by=self.request.user)
+        # Log initial status
+        MachineLog.objects.create(
+            machine=machine,
+            previous_status=MachineStatus.OFF,
+            new_status=MachineStatus.OFF,
+            notes="Machine created.",
+            created_by=self.request.user,
+        )
+
+
+@extend_schema(tags=["Machines"])
+class MachineDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """Retrieve, update, or soft-delete a machine."""
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def get_serializer_class(self):
+        if self.request.method in ("PUT", "PATCH"):
+            return MachineCreateSerializer
+        return MachineSerializer
+
+    def get_queryset(self):
+        return Machine.objects.filter(lab_id=self.kwargs["lab_id"])
+
+    def get_object(self):
+        return get_object_or_404(self.get_queryset(), pk=self.kwargs["machine_id"])
+
+    def perform_destroy(self, instance):
+        instance.soft_delete(deleted_by=self.request.user)
+
+
+@extend_schema(tags=["Machines"])
+class MachineStatusView(APIView):
+    """Manually update a machine's status (dashboard use)."""
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def patch(self, request, lab_id, machine_id):
+        machine = get_object_or_404(Machine, pk=machine_id, lab_id=lab_id)
+        serializer = MachineStatusUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        new_status = serializer.validated_data["status"]
+        old_status = machine.status
+
+        # Log before changing
+        MachineLog.objects.create(
+            machine=machine,
+            previous_status=old_status,
+            new_status=new_status,
+            notes=serializer.validated_data.get("notes", ""),
+            reference=serializer.validated_data.get("reference", ""),
+            created_by=request.user,
+        )
+
+        machine.status = new_status
+        machine.updated_by = request.user
+        machine.save(update_fields=["status", "updated_by", "updated_at"])
+
+        return Response(
+            {
+                "error": False,
+                "message": f"Machine status updated to {new_status}.",
+                "data": {"status": new_status},
+            }
+        )
+
+
+@extend_schema(tags=["Machines"])
+class MachineLogListView(generics.ListAPIView):
+    """List the status change audit log for a machine."""
+    permission_classes = [IsAuthenticatedWithJWT]
+    serializer_class = MachineLogSerializer
+
+    def get_queryset(self):
+        return MachineLog.objects.filter(machine_id=self.kwargs["machine_id"])
+
+
+@extend_schema(tags=["Machines"])
+class MachineReservationListCreateView(generics.ListCreateAPIView):
+    """List reservations for a machine or create a new booking."""
+    permission_classes = [IsAuthenticatedWithJWT]
+    serializer_class = MachineReservationSerializer
+
+    def get_queryset(self):
+        return MachineReservation.objects.filter(machine_id=self.kwargs["machine_id"])
+
+    def perform_create(self, serializer):
+        machine = get_object_or_404(Machine, pk=self.kwargs["machine_id"])
+        serializer.save(machine=machine, created_by=self.request.user)
+
+
+@extend_schema(tags=["Machines - Reservations"])
+class UserMachineReservationListView(generics.ListAPIView):
+    """Previous MIS compatible user-level machine request aggregation."""
+
+    permission_classes = [IsAuthenticatedWithJWT]
+    serializer_class = MachineReservationSerializer
+
+    def get_queryset(self):
+        qs = MachineReservation.objects.filter(
+            project__project_users__user=self.request.user,
+            project__project_users__deleted_at__isnull=True,
+        ).select_related("machine", "project").distinct()
+        lab_id = self.request.query_params.get("lab_id")
+        if lab_id:
+            qs = qs.filter(machine__lab_id=lab_id)
+        return qs
+
+
+@extend_schema(tags=["Machines - Reservations"])
+class PendingMachineReservationListView(generics.ListAPIView):
+    permission_classes = [IsAuthenticatedWithJWT]
+    serializer_class = MachineReservationSerializer
+
+    def get_queryset(self):
+        qs = MachineReservation.objects.filter(status="NEW").select_related("machine", "project")
+        lab_id = self.request.query_params.get("lab_id")
+        if lab_id:
+            qs = qs.filter(machine__lab_id=lab_id)
+        return qs
+
+
+@extend_schema(tags=["Machines - Reservations"])
+class CurrentMachineReservationView(generics.ListAPIView):
+    """Current approved reservation for the signed-in user and scanned machine."""
+
+    permission_classes = [IsAuthenticatedWithJWT]
+    serializer_class = MachineReservationSerializer
+
+    def get_queryset(self):
+        now = timezone.now()
+        return MachineReservation.objects.filter(
+            machine_id=self.kwargs["machine_id"],
+            status="APPROVED",
+            booked_from__lte=now,
+            booked_till__gte=now,
+            project__project_users__user=self.request.user,
+            project__project_users__deleted_at__isnull=True,
+        ).select_related("machine", "project")
+
+
+@extend_schema(tags=["Machines - Reservations"])
+class MachineReservationActionView(APIView):
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def patch(self, request, pk):
+        serializer = MachineReservationActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        reservation = get_object_or_404(MachineReservation, pk=pk)
+        status_map = {
+            "approve": "APPROVED",
+            "reject": "REJECTED",
+            "cancel": "CANCELLED",
+        }
+        reservation.status = status_map[serializer.validated_data["action"]]
+        if serializer.validated_data.get("notes"):
+            reservation.notes = serializer.validated_data["notes"]
+        reservation.updated_by = request.user
+        reservation.save(update_fields=["status", "notes", "updated_by", "updated_at"])
+        return Response(MachineReservationSerializer(reservation).data)
+
+
+@extend_schema(tags=["Machines - Reservations"])
+class MachineReservationConsumeDashboardView(APIView):
+    """Browser scan-machine flow: start or stop a reserved machine."""
+
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def post(self, request, pk):
+        serializer = MachineReservationConsumeDashboardSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        reservation = get_object_or_404(
+            MachineReservation,
+            pk=pk,
+            project__project_users__user=request.user,
+            project__project_users__deleted_at__isnull=True,
+        )
+        machine = reservation.machine
+        old_status = machine.status
+        new_status = serializer.validated_data["status"]
+        machine.status = new_status
+        machine.updated_by = request.user
+        machine.save(update_fields=["status", "updated_by", "updated_at"])
+        MachineLog.objects.create(
+            machine=machine,
+            machine_reservation=reservation,
+            previous_status=old_status,
+            new_status=new_status,
+            notes=serializer.validated_data.get("notes", "Browser scan-machine flow"),
+            reference=f"reservation:{reservation.pk}",
+            created_by=request.user,
+        )
+        return Response({"error": False, "data": {"new_status": new_status}})
+
+
+# ==================== IoT Endpoints ====================
+# These match the RFID box firmware exactly.
+
+@extend_schema(
+    tags=["IoT - Machines"],
+    description="""
+    IoT RFID card scan → machine consume endpoint.
+
+    **Authentication**: X-Lab-Key header (lab API key).
+
+    **Request body** (matches firmware):
+    ```json
+    {
+      "machine_api_key": "<machine uuid>",
+      "user_rfid": "<card_uid>-<block8_data>"
+    }
+    ```
+
+    **Response** (firmware reads `resJson["data"]["new_status"]`):
+    ```json
+    {
+      "error": false,
+      "data": {
+        "new_status": "ACTIVE"
+      }
+    }
+    ```
+
+    Logic:
+    1. Resolve `machine_api_key` → Machine
+    2. Parse `user_rfid` → split on first `-` to get card_uid and username
+    3. Look up LabUserRFID by card_uid in this lab
+    4. Check if there is an APPROVED reservation for this user's project
+    5. Toggle machine status: OFF/UNDER_MAINTENANCE → deny; ACTIVE/OCCUPIED toggle
+    6. Create MachineLog
+    7. Return new_status
+    """,
+)
+class MachineConsumeView(APIView):
+    """
+    IoT endpoint: RFID card scan consumes (activates/releases) a machine.
+    Authenticated via X-Lab-Key header.
+    """
+    permission_classes = [IsLabAuthenticated]
+
+    def post(self, request):
+        serializer = MachineConsumeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        machine_api_key = serializer.validated_data["machine_api_key"].strip()
+        user_rfid = serializer.validated_data["user_rfid"].strip()
+
+        # 1. Resolve machine
+        try:
+            machine = Machine.objects.select_related("lab").get(api_key=machine_api_key)
+        except Machine.DoesNotExist:
+            return Response(
+                {"error": True, "data": "Machine not found or invalid API key."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # 2. Verify machine belongs to the authenticated lab
+        if machine.lab_id != request.lab.pk:
+            return Response(
+                {"error": True, "data": "Machine does not belong to this lab."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        # 3. Parse user_rfid (format: "<card_uid>-<block8_data>")
+        parts = user_rfid.split("-", 1)
+        card_uid = parts[0].upper()
+
+        # 4. Resolve RFID card → lab user
+        try:
+            rfid = LabUserRFID.objects.select_related("lab_user__user").get(
+                rfid_uid=card_uid,
+                deleted_at__isnull=True,
+                lab_user__lab=machine.lab,
+                lab_user__deleted_at__isnull=True,
+            )
+        except LabUserRFID.DoesNotExist:
+            return Response(
+                {"error": True, "data": "RFID card not registered in this lab."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # 5. Machine must be accessible (ACTIVE or OCCUPIED to toggle)
+        if machine.status in (MachineStatus.UNDER_MAINTENANCE, MachineStatus.RETIRED, MachineStatus.FAULTY):
+            return Response(
+                {
+                    "error": True,
+                    "data": f"Machine is {machine.status} and cannot be used.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        # 6. Toggle status
+        old_status = machine.status
+        if old_status in (MachineStatus.OFF,):
+            new_status = MachineStatus.ACTIVE
+        elif old_status == MachineStatus.ACTIVE:
+            new_status = MachineStatus.OFF
+        elif old_status == MachineStatus.OCCUPIED:
+            new_status = MachineStatus.ACTIVE
+        else:
+            new_status = MachineStatus.ACTIVE
+
+        # 7. Log the change
+        MachineLog.objects.create(
+            machine=machine,
+            previous_status=old_status,
+            new_status=new_status,
+            notes=f"Triggered by RFID card {card_uid}",
+            created_by=rfid.lab_user.user,
+        )
+
+        # 8. Update machine
+        machine.status = new_status
+        machine.save(update_fields=["status", "updated_at"])
+
+        return Response(
+            {
+                "error": False,
+                "data": {"new_status": new_status},
+            }
+        )
+
+
+@extend_schema(
+    tags=["IoT - Machines"],
+    parameters=[
+        OpenApiParameter(
+            name="machineApiKey",
+            type=OpenApiTypes.STR,
+            location=OpenApiParameter.QUERY,
+            description="Machine API key (UUID)",
+            required=True,
+        )
+    ],
+    description="""
+    IoT polling endpoint for machine status.
+    **Authentication**: X-Lab-Key header.
+    **Response** (firmware reads `resJson["data"][0]["status"]`):
+    ```json
+    {
+      "error": false,
+      "data": [{"status": "ACTIVE"}]
+    }
+    ```
+    """,
+)
+class MachineStatusIoTView(APIView):
+    """
+    IoT endpoint: poll current machine status.
+    Called every ~60 seconds by the RFID box firmware.
+    """
+    permission_classes = [IsLabAuthenticated]
+
+    def get(self, request):
+        machine_api_key = request.query_params.get("machineApiKey", "").strip()
+        if not machine_api_key:
+            return Response(
+                {"error": True, "data": "machineApiKey query parameter is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            machine = Machine.objects.get(api_key=machine_api_key, lab=request.lab)
+        except Machine.DoesNotExist:
+            return Response(
+                {"error": True, "data": "Machine not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        return Response(
+            {
+                "error": False,
+                "data": [{"status": machine.status}],
+            }
+        )

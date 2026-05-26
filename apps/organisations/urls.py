@@ -1,0 +1,29 @@
+from django.urls import path
+from apps.organisations.views import (
+    OrganisationListCreateView,
+    OrganisationDetailView,
+    OrganisationMemberListView,
+    OrganisationInviteListCreateView,
+    AcceptInviteView,
+    JoinRequestListCreateView,
+    JoinRequestApproveView,
+)
+
+app_name = "organisations"
+
+urlpatterns = [
+    # Organisations CRUD
+    path("", OrganisationListCreateView.as_view(), name="org-list-create"),
+    path("<int:org_id>/", OrganisationDetailView.as_view(), name="org-detail"),
+
+    # Members
+    path("<int:org_id>/members/", OrganisationMemberListView.as_view(), name="org-members"),
+
+    # Invites
+    path("<int:org_id>/invites/", OrganisationInviteListCreateView.as_view(), name="org-invites"),
+    path("invites/<uuid:token>/accept/", AcceptInviteView.as_view(), name="accept-invite"),
+
+    # Join requests
+    path("<int:org_id>/join-requests/", JoinRequestListCreateView.as_view(), name="join-requests"),
+    path("<int:org_id>/join-requests/<int:pk>/", JoinRequestApproveView.as_view(), name="join-request-action"),
+]

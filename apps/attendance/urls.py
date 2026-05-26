@@ -1,0 +1,23 @@
+from django.urls import path
+from apps.attendance.views import (
+    AttendanceListView,
+    RFIDCheckInView,
+    RFIDCheckOutView,
+    AttendanceApproveView,
+    MyAttendanceListCreateView,
+    MyAttendanceRegularizeView,
+)
+
+app_name = "attendance"
+
+urlpatterns = [
+    # Dashboard
+    path("labs/<int:lab_id>/", AttendanceListView.as_view(), name="attendance-list"),
+    path("labs/<int:lab_id>/<int:pk>/approve/", AttendanceApproveView.as_view(), name="attendance-approve"),
+    path("me/", MyAttendanceListCreateView.as_view(), name="my-attendance"),
+    path("me/<int:pk>/", MyAttendanceRegularizeView.as_view(), name="my-attendance-regularize"),
+
+    # IoT endpoints (X-Lab-Key auth)
+    path("iot/checkin/", RFIDCheckInView.as_view(), name="iot-checkin"),
+    path("iot/checkout/", RFIDCheckOutView.as_view(), name="iot-checkout"),
+]

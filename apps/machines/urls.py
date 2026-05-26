@@ -1,0 +1,38 @@
+from django.urls import path
+from apps.machines.views import (
+    MachineListCreateView,
+    MachineDetailView,
+    MachineStatusView,
+    MachineLogListView,
+    MachineReservationListCreateView,
+    CurrentMachineReservationView,
+    MachineReservationActionView,
+    MachineReservationConsumeDashboardView,
+    PendingMachineReservationListView,
+    UserMachineReservationListView,
+    MachineConsumeView,
+    MachineStatusIoTView,
+)
+
+app_name = "machines"
+
+urlpatterns = [
+    # Dashboard endpoints (JWT auth)
+    path("labs/<int:lab_id>/", MachineListCreateView.as_view(), name="machine-list-create"),
+    path("labs/<int:lab_id>/<int:machine_id>/", MachineDetailView.as_view(), name="machine-detail"),
+    path("labs/<int:lab_id>/<int:machine_id>/status/", MachineStatusView.as_view(), name="machine-status-update"),
+    path("labs/<int:lab_id>/<int:machine_id>/logs/", MachineLogListView.as_view(), name="machine-logs"),
+    path("labs/<int:lab_id>/<int:machine_id>/reservations/", MachineReservationListCreateView.as_view(), name="machine-reservations"),
+    path("labs/<int:lab_id>/<int:machine_id>/reservations/current/", CurrentMachineReservationView.as_view(), name="machine-current-reservation"),
+    path("reservations/me/", UserMachineReservationListView.as_view(), name="user-machine-reservations"),
+    path("reservations/pending/", PendingMachineReservationListView.as_view(), name="pending-machine-reservations"),
+    path("reservations/<int:pk>/action/", MachineReservationActionView.as_view(), name="machine-reservation-action"),
+    path("reservations/<int:pk>/consume/", MachineReservationConsumeDashboardView.as_view(), name="machine-reservation-consume"),
+
+    # IoT endpoints (X-Lab-Key auth)
+    # Matches firmware:
+    #   POST consumeMachine endpoint: http.begin(apiUrl + consumeMachine)
+    #   GET  machineStatus endpoint:  url += "?machineApiKey=" + machineApiKey
+    path("iot/consume/", MachineConsumeView.as_view(), name="iot-consume"),
+    path("iot/status/", MachineStatusIoTView.as_view(), name="iot-status"),
+]

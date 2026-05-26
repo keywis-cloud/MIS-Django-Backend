@@ -1,0 +1,164 @@
+"""
+Machines domain models:
+  - Machine (physical equipment with its own API key)
+  - MachineAttribute (EAV for device-specific telemetry)
+  - MachineLog (immutable status audit trail)
+  - MachineReservation (scheduling)
+"""
+import uuid
+from django.db import models
+from apps.core.models import AuditedModel
+
+
+class MachineStatus(models.TextChoices):
+    ACTIVE = "ACTIVE"
+    OCCUPIED = "OCCUPIED"
+    OFF = "OFF"
+    UNDER_MAINTENANCE = "UNDER_MAINTENANCE"
+    RETIRED = "RETIRED"
+    FAULTY = "FAULTY"
+
+
+class MachineReservationStatus(models.TextChoices):
+    NEW = "NEW"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
+    EXPIRED = "EXPIRED"
+
+
+class Machine(AuditedModel):
+    """
+    Physical laboratory machine / equipment.
+    Each machine has its own api_key for IoT direct authentication
+    (used by the RFID box: machine_api_key in the request body).
+    """
+
+    lab = models.ForeignKey("labs.Lab", on_delete=models.CASCADE, related_name="machines")
+    name = models.CharField(max_length=200)
+    description = models.TextField(null=True, blank=True)
+    status = models.CharField(
+        max_length=30,
+        choices=MachineStatus.choices,
+        default=MachineStatus.OFF,
+        db_index=True,
+    )
+    image_url = models.TextField(null=True, blank=True)
+    # Unique API key for machine-to-server authentication (X-API-Key or request body)
+    api_key = models.TextField(
+        unique=True,
+        default=uuid.uuid4,
+        editable=False,
+        help_text="Machine's own API key for IoT endpoint authentication.",
+    )
+    model_number = models.CharField(max_length=100, null=True, blank=True)
+    serial_number = models.CharField(max_length=100, null=True, blank=True)
+    purchased_at = models.DateField(null=True, blank=True)
+
+    class Meta:
+        db_table = "machines"
+        indexes = [
+            models.Index(
+                fields=["lab"],
+                name="idx_machines_lab",
+                condition=models.Q(deleted_at__isnull=True),
+            ),
+            models.Index(
+                fields=["lab", "status"],
+                name="idx_machines_status",
+                condition=models.Q(deleted_at__isnull=True),
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.status})"
+
+
+class MachineAttribute(AuditedModel):
+    """EAV store for device-specific telemetry (e.g. 'Operational Voltage': '220V')."""
+
+    machine = models.ForeignKey(Machine, on_delete=models.CASCADE, related_name="attributes")
+    key = models.CharField(max_length=200)
+    value = models.TextField()
+
+    class Meta:
+        db_table = "machine_attributes"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["machine", "key"],
+                name="uq_machine_attr_key",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.machine.name}: {self.key}={self.value}"
+
+
+class MachineLog(models.Model):
+    """
+    Immutable chronological audit trail of machine status changes.
+    machine_id is NOT NULL (fixed from original schema).
+    No soft-delete: audit logs are immutable.
+    """
+
+    machine = models.ForeignKey(
+        Machine,
+        on_delete=models.PROTECT,
+        related_name="logs",
+    )
+    machine_reservation = models.ForeignKey(
+        "MachineReservation",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="logs",
+    )
+    previous_status = models.CharField(max_length=30, choices=MachineStatus.choices)
+    new_status = models.CharField(max_length=30, choices=MachineStatus.choices)
+    notes = models.TextField(null=True, blank=True)
+    reference = models.TextField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(
+        "users.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="machine_logs_created",
+    )
+
+    class Meta:
+        db_table = "machine_logs"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["machine", "created_at"], name="idx_machine_logs_machine"),
+        ]
+
+    def __str__(self):
+        return f"{self.machine}: {self.previous_status}->{self.new_status}"
+
+
+class MachineReservation(AuditedModel):
+    """Equipment reservation scheduling (time-slot booking)."""
+
+    machine = models.ForeignKey(Machine, on_delete=models.CASCADE, related_name="reservations")
+    project = models.ForeignKey("projects.Project", on_delete=models.CASCADE, related_name="machine_reservations")
+    booked_from = models.DateTimeField()
+    booked_till = models.DateTimeField()
+    status = models.CharField(
+        max_length=20,
+        choices=MachineReservationStatus.choices,
+        default=MachineReservationStatus.NEW,
+    )
+    notes = models.TextField(null=True, blank=True)
+
+    class Meta:
+        db_table = "machine_reservations"
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(booked_till__gt=models.F("booked_from")),
+                name="chk_booked_till_after_from",
+            )
+        ]
+
+    def __str__(self):
+        return f"Reservation: {self.machine} [{self.booked_from} - {self.booked_till}]"
