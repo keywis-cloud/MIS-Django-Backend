@@ -190,7 +190,7 @@ class CartItem(AuditedModel):
                 name="uq_active_cart_item",
                 condition=models.Q(deleted_at__isnull=True),
             ),
-            models.CheckConstraint(check=models.Q(cart_quantity__gt=0), name="chk_cart_quantity_positive"),
+            models.CheckConstraint(condition=models.Q(cart_quantity__gt=0), name="chk_cart_quantity_positive"),
         ]
 
     def __str__(self):

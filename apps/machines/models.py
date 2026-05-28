@@ -166,7 +166,7 @@ class MachineReservation(AuditedModel):
         db_table = "machine_reservations"
         constraints = [
             models.CheckConstraint(
-                check=models.Q(booked_till__gt=models.F("booked_from")),
+                condition=models.Q(booked_till__gt=models.F("booked_from")),
                 name="chk_booked_till_after_from",
             )
         ]
@@ -196,7 +196,7 @@ class MachineReservationMaterial(AuditedModel):
                 name="uq_machine_reservation_inventory_item",
             ),
             models.CheckConstraint(
-                check=models.Q(quantity__gt=0),
+                condition=models.Q(quantity__gt=0),
                 name="chk_reservation_material_qty_positive",
             ),
         ]

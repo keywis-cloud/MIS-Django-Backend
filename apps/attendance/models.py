@@ -56,7 +56,7 @@ class UserAttendance(AuditedModel):
         db_table = "user_attendance"
         constraints = [
             models.CheckConstraint(
-                check=models.Q(check_out_at__isnull=True) | models.Q(check_out_at__gt=models.F("check_in_at")),
+                condition=models.Q(check_out_at__isnull=True) | models.Q(check_out_at__gt=models.F("check_in_at")),
                 name="chk_checkout_after_checkin",
             )
         ]

@@ -125,7 +125,7 @@ class ProjectOrderLine(AuditedModel):
     class Meta:
         db_table = "project_order_lines"
         constraints = [
-            models.CheckConstraint(check=models.Q(quantity__gt=0), name="chk_order_line_qty_positive")
+            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="chk_order_line_qty_positive")
         ]
 
 
@@ -158,6 +158,6 @@ class ProjectOrderLineReturn(models.Model):
         db_table = "project_order_line_returns"
         constraints = [
             models.CheckConstraint(
-                check=models.Q(returned_quantity__gt=0), name="chk_return_qty_positive"
+                condition=models.Q(returned_quantity__gt=0), name="chk_return_qty_positive"
             )
         ]

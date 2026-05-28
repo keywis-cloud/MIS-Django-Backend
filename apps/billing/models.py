@@ -73,7 +73,7 @@ class PlanEntitlement(models.Model):
     class Meta:
         db_table = "plan_entitlements"
         constraints = [
-            models.CheckConstraint(check=models.Q(quantity__gte=0), name="chk_entitlement_qty"),
+            models.CheckConstraint(condition=models.Q(quantity__gte=0), name="chk_entitlement_qty"),
             models.UniqueConstraint(fields=["plan", "resource_type"], name="uq_plan_entitlement"),
         ]
 
@@ -106,7 +106,7 @@ class AddonEntitlement(models.Model):
     class Meta:
         db_table = "addon_entitlements"
         constraints = [
-            models.CheckConstraint(check=models.Q(quantity__gt=0), name="chk_addon_entitlement_qty"),
+            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="chk_addon_entitlement_qty"),
             models.UniqueConstraint(fields=["addon", "resource_type"], name="uq_addon_entitlement"),
         ]
 
@@ -154,7 +154,7 @@ class OrganisationSubscriptionAddon(AuditedModel):
     class Meta:
         db_table = "organisation_subscription_addons"
         constraints = [
-            models.CheckConstraint(check=models.Q(quantity__gt=0), name="chk_sub_addon_qty")
+            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="chk_sub_addon_qty")
         ]
 
 
