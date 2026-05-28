@@ -29,6 +29,7 @@ from apps.organisations.serializers import (
 from apps.users.models import User
 from apps.labs.models import Lab, LabUser, LabUserRFID
 from apps.iam.models import Role
+from apps.iam.services import ensure_default_roles
 
 
 @extend_schema(tags=["Organisations"])
@@ -56,6 +57,7 @@ class OrganisationListCreateView(generics.ListCreateAPIView):
             is_admin=True,
             created_by=self.request.user,
         )
+        ensure_default_roles(org.id, created_by=self.request.user)
 
 
 @extend_schema(tags=["Organisations"])

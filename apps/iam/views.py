@@ -7,6 +7,7 @@ from drf_spectacular.utils import extend_schema
 from apps.core.permissions import IsAuthenticatedWithJWT, IsOrgAdmin
 from apps.iam.models import Role, Permission, RolePermission
 from apps.iam.serializers import RoleSerializer, RoleCreateSerializer, PermissionSerializer
+from apps.iam.services import ensure_default_roles
 
 
 @extend_schema(tags=["IAM"])
@@ -29,7 +30,9 @@ class RoleListCreateView(generics.ListCreateAPIView):
         return RoleSerializer
 
     def get_queryset(self):
-        return Role.objects.filter(organisation_id=self.kwargs["org_id"])
+        organisation_id = self.kwargs["org_id"]
+        ensure_default_roles(organisation_id, created_by=self.request.user)
+        return Role.objects.filter(organisation_id=organisation_id)
 
     def perform_create(self, serializer):
         from apps.organisations.models import Organisation
