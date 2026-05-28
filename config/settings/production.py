@@ -1,13 +1,20 @@
 from .base import *
 import sentry_sdk
+from corsheaders.defaults import default_headers, default_methods
 
 DEBUG = False
 
 # Read allowed hosts and CORS from environment
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=[])
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
-CORS_ALLOW_ALL_ORIGINS = False
-CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_CREDENTIALS = False
+CORS_ALLOW_HEADERS = list(default_headers) + [
+    "x-org-id",
+    "x-lab-key",
+    "x-api-key",
+]
+CORS_ALLOW_METHODS = list(default_methods)
 
 # TLS is terminated at Render's edge; trust X-Forwarded-* from the proxy.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
