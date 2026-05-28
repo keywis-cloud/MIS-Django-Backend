@@ -1,21 +1,13 @@
 from .base import *
 import sentry_sdk
-from corsheaders.defaults import default_headers
 
 DEBUG = False
 
-# Demo deployment: allow every browser origin to call the API.
+# Read allowed hosts and CORS from environment
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=[])
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
-CORS_ALLOWED_ORIGIN_REGEXES = env.list(
-    "CORS_ALLOWED_ORIGIN_REGEXES",
-    default=[
-        r"^https://technoventor-mis-frontend(-[a-z0-9]+)?\.vercel\.app$",
-    ],
-)
-CORS_ALLOW_ALL_ORIGINS = env.bool("CORS_ALLOW_ALL_ORIGINS", default=True)
-CORS_ALLOW_CREDENTIALS = False
-CORS_ALLOW_HEADERS = (*default_headers, "x-org-id")
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOW_CREDENTIALS = True
 
 # TLS is terminated at Render's edge; trust X-Forwarded-* from the proxy.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

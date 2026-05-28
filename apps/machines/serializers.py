@@ -1,5 +1,13 @@
 from rest_framework import serializers
-from apps.machines.models import Machine, MachineAttribute, MachineLog, MachineReservation
+from apps.machines.models import (
+    Machine,
+    MachineAttribute,
+    MachineLog,
+    MachineReservation,
+    MachineReservationMaterial,
+    MachineReservationStatus,
+)
+from apps.inventory.models import InventoryItem
 
 
 class MachineAttributeSerializer(serializers.ModelSerializer):
@@ -44,14 +52,65 @@ class MachineLogSerializer(serializers.ModelSerializer):
 
 class MachineReservationSerializer(serializers.ModelSerializer):
     machine_detail = MachineSerializer(source="machine", read_only=True)
+    materials = serializers.ListField(
+        child=serializers.DictField(),
+        required=False,
+        write_only=True,
+        allow_empty=True,
+    )
+    material_details = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
         model = MachineReservation
         fields = [
             "id", "machine", "project", "booked_from", "booked_till",
-            "status", "notes", "machine_detail", "created_at", "updated_at",
+            "status", "notes", "machine_detail", "materials", "material_details",
+            "created_at", "updated_at",
         ]
         read_only_fields = ["id", "status", "created_at", "updated_at"]
+
+    def get_material_details(self, obj):
+        return [
+            {
+                "item_id": entry.inventory_item_id,
+                "item_name": entry.inventory_item.name,
+                "quantity": entry.quantity,
+                "unit_symbol": entry.inventory_item.unit.symbol if entry.inventory_item.unit else None,
+            }
+            for entry in obj.materials.select_related("inventory_item", "inventory_item__unit")
+        ]
+
+    def validate(self, attrs):
+        machine = attrs.get("machine") or getattr(self.instance, "machine", None)
+        start = attrs.get("booked_from") or getattr(self.instance, "booked_from", None)
+        end = attrs.get("booked_till") or getattr(self.instance, "booked_till", None)
+
+        if machine and getattr(machine.lab, "booking_enabled", True) is False:
+            raise serializers.ValidationError("Bookings are currently disabled for this lab.")
+
+        overlap_qs = MachineReservation.objects.filter(
+            machine=machine,
+            status__in=[MachineReservationStatus.NEW, MachineReservationStatus.APPROVED],
+            booked_from__lt=end,
+            booked_till__gt=start,
+            deleted_at__isnull=True,
+        )
+        if self.instance:
+            overlap_qs = overlap_qs.exclude(pk=self.instance.pk)
+        if overlap_qs.exists():
+            raise serializers.ValidationError("Selected slot overlaps with an existing reservation.")
+
+        return attrs
+
+    def validate_materials(self, value):
+        for entry in value:
+            if "item_id" not in entry or "quantity" not in entry:
+                raise serializers.ValidationError("Each material must include item_id and quantity.")
+            if entry["quantity"] <= 0:
+                raise serializers.ValidationError("Material quantity must be greater than zero.")
+            if not InventoryItem.objects.filter(pk=entry["item_id"], is_active=True).exists():
+                raise serializers.ValidationError(f"Inventory item {entry['item_id']} does not exist.")
+        return value
 
 
 class MachineReservationActionSerializer(serializers.Serializer):

@@ -4,7 +4,7 @@ services:
     runtime: docker
     plan: free
     healthCheckPath: /api/v1/health/
-    preDeployCommand: python manage.py migrate --noinput && python manage.py collectstatic --noinput && if [ "$SEED_DEMO_DATA" = "true" ]; then python manage.py seed_demo_workflow; fi
+    preDeployCommand: python manage.py migrate --noinput && python manage.py collectstatic --noinput
     envVars:
       - key: DJANGO_SETTINGS_MODULE
         value: config.settings.production
@@ -18,12 +18,6 @@ services:
         value: "2"
       - key: GUNICORN_THREADS
         value: "4"
-      - key: SEED_DEMO_DATA
-        value: "true"
-      - key: RUN_MIGRATIONS
-        value: "true"
-      - key: COLLECT_STATIC
-        value: "true"
       - key: DATABASE_URL
         sync: false
       - key: SECRET_KEY
@@ -32,10 +26,6 @@ services:
         sync: false
       - key: CORS_ALLOWED_ORIGINS
         sync: false
-      - key: CORS_ALLOWED_ORIGIN_REGEXES
-        value: "^https://technoventor-mis-frontend(-[a-z0-9]+)?\\.vercel\\.app$"
-      - key: CORS_ALLOW_ALL_ORIGINS
-        value: "true"
       - key: CACHE_URL
         sync: false
       - key: CELERY_BROKER_URL
@@ -54,3 +44,53 @@ services:
         sync: false
       - key: R2_CUSTOM_DOMAIN
         sync: false
+
+  - type: worker
+    name: mis-worker
+    runtime: docker
+    plan: free
+    dockerCommand: celery -A config worker -l info --concurrency=2
+    envVars:
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.production
+      - key: DEBUG
+        value: "False"
+      - key: DATABASE_SSL
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: CACHE_URL
+        sync: false
+      - key: CELERY_BROKER_URL
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: SENTRY_ENVIRONMENT
+        value: production
+
+  - type: worker
+    name: mis-beat
+    runtime: docker
+    plan: free
+    dockerCommand: celery -A config beat -l info
+    envVars:
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.production
+      - key: DEBUG
+        value: "False"
+      - key: DATABASE_SSL
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: CACHE_URL
+        sync: false
+      - key: CELERY_BROKER_URL
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: SENTRY_ENVIRONMENT
+        value: production

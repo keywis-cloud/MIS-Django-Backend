@@ -2,15 +2,20 @@ from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
+from django.http import StreamingHttpResponse
+import json
+import time
 from apps.core.permissions import IsAuthenticatedWithJWT
-from apps.users.models import User
+from apps.users.models import User, UserNotification
 from apps.users.serializers import (
     UserSerializer,
     UserUpdateSerializer,
     UserRegistrationSerializer,
     CustomTokenObtainPairSerializer,
+    UserNotificationSerializer,
 )
 from django.utils import timezone
+from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiTypes
 
 
@@ -53,3 +58,57 @@ class UserDetailView(generics.RetrieveAPIView):
     permission_classes = [IsAuthenticatedWithJWT]
     serializer_class = UserSerializer
     queryset = User.objects.all()
+
+
+@extend_schema(tags=["Users - Notifications"])
+class NotificationListView(generics.ListAPIView):
+    permission_classes = [IsAuthenticatedWithJWT]
+    serializer_class = UserNotificationSerializer
+
+    def get_queryset(self):
+        return UserNotification.objects.filter(user=self.request.user)
+
+
+@extend_schema(tags=["Users - Notifications"])
+class NotificationReadView(APIView):
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def patch(self, request, pk):
+        notification = get_object_or_404(UserNotification, pk=pk, user=request.user)
+        if not notification.is_read:
+            notification.is_read = True
+            notification.read_at = timezone.now()
+            notification.save(update_fields=["is_read", "read_at"])
+        return Response({"error": False, "message": "Notification marked as read."})
+
+
+@extend_schema(tags=["Users - Notifications"])
+class NotificationStreamView(APIView):
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def get(self, request):
+        since_id = int(request.query_params.get("since_id", "0"))
+        user_id = request.user.id
+
+        def event_stream():
+            last_seen = since_id
+            heartbeat_ticks = 0
+            while heartbeat_ticks < 300:
+                queryset = UserNotification.objects.filter(
+                    user_id=user_id, id__gt=last_seen
+                ).order_by("id")
+                sent = False
+                for notification in queryset:
+                    payload = UserNotificationSerializer(notification).data
+                    payload_json = json.dumps(payload)
+                    yield f"data: {payload_json}\n\n"
+                    last_seen = notification.id
+                    sent = True
+                if not sent:
+                    yield "event: heartbeat\ndata: {}\n\n"
+                heartbeat_ticks += 1
+                time.sleep(2)
+
+        response = StreamingHttpResponse(event_stream(), content_type="text/event-stream")
+        response["Cache-Control"] = "no-cache"
+        return response

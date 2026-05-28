@@ -26,6 +26,9 @@ from apps.organisations.serializers import (
     OrganisationInviteCreateSerializer,
     OrganisationJoinRequestSerializer,
 )
+from apps.users.models import User
+from apps.labs.models import Lab, LabUser, LabUserRFID
+from apps.iam.models import Role
 
 
 @extend_schema(tags=["Organisations"])
@@ -214,3 +217,93 @@ class JoinRequestApproveView(APIView):
         join_req.updated_by = request.user
         join_req.save(update_fields=["status", "updated_by"])
         return Response({"error": False, "message": f"Request {action}d."})
+
+
+@extend_schema(tags=["Organisations"])
+class OrganisationBulkUserImportView(APIView):
+    """
+    Bulk import users for school onboarding.
+    Payload:
+    {
+      "users": [
+        {"email":"student@x.com","first_name":"A","last_name":"B","password":"Pass@1234","lab_id":1,"role_id":2,"rfid_uid":"A1B2"}
+      ]
+    }
+    """
+
+    permission_classes = [IsAuthenticatedWithJWT, IsOrgAdmin]
+
+    def post(self, request, org_id):
+        users_payload = request.data.get("users", [])
+        if not isinstance(users_payload, list) or not users_payload:
+            return Response(
+                {"error": True, "message": "users must be a non-empty list."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        created = 0
+        updated = 0
+        for row in users_payload:
+            email = (row.get("email") or "").strip().lower()
+            if not email:
+                continue
+            user, user_created = User.objects.get_or_create(
+                email=email,
+                defaults={
+                    "first_name": row.get("first_name", ""),
+                    "last_name": row.get("last_name", ""),
+                    "phone_number": row.get("phone_number", ""),
+                    "is_verified": True,
+                    "created_by_id": request.user.id,
+                },
+            )
+            if user_created:
+                if row.get("password"):
+                    user.set_password(row["password"])
+                else:
+                    user.set_unusable_password()
+                user.save(update_fields=["password"])
+                created += 1
+            else:
+                user.first_name = row.get("first_name", user.first_name)
+                user.last_name = row.get("last_name", user.last_name)
+                user.phone_number = row.get("phone_number", user.phone_number)
+                user.updated_by_id = request.user.id
+                user.save(update_fields=["first_name", "last_name", "phone_number", "updated_by_id", "updated_at"])
+                updated += 1
+
+            OrganisationUser.objects.get_or_create(
+                organisation_id=org_id,
+                user=user,
+                defaults={"created_by": request.user},
+            )
+
+            lab_id = row.get("lab_id")
+            role_id = row.get("role_id")
+            if lab_id and role_id:
+                lab = get_object_or_404(Lab, pk=lab_id, organisation_id=org_id)
+                role = get_object_or_404(Role, pk=role_id, organisation_id=org_id)
+                lab_user, _ = LabUser.objects.get_or_create(
+                    lab=lab,
+                    user=user,
+                    defaults={"role": role, "created_by": request.user},
+                )
+                if lab_user.role_id != role.id:
+                    lab_user.role = role
+                    lab_user.updated_by = request.user
+                    lab_user.save(update_fields=["role", "updated_by", "updated_at"])
+
+                rfid_uid = (row.get("rfid_uid") or "").strip()
+                if rfid_uid:
+                    LabUserRFID.objects.get_or_create(
+                        lab_user=lab_user,
+                        defaults={"rfid_uid": rfid_uid.upper(), "created_by": request.user},
+                    )
+
+        return Response(
+            {
+                "error": False,
+                "message": "Bulk import completed.",
+                "data": {"created": created, "updated": updated, "processed": len(users_payload)},
+            }
+        )

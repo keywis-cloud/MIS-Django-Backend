@@ -9,7 +9,10 @@ class LabSerializer(serializers.ModelSerializer):
         model = Lab
         fields = [
             "id", "organisation", "name", "description", "phone",
-            "address", "is_active", "image_url", "created_at", "updated_at",
+            "address", "is_active", "image_url",
+            "booking_enabled", "slot_duration_minutes", "no_show_grace_minutes",
+            "booking_window_start", "booking_window_end",
+            "created_at", "updated_at",
         ]
         read_only_fields = ["id", "organisation", "api_key", "created_at", "updated_at"]
 
@@ -17,7 +20,18 @@ class LabSerializer(serializers.ModelSerializer):
 class LabCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Lab
-        fields = ["name", "description", "phone", "address", "image_url"]
+        fields = [
+            "name",
+            "description",
+            "phone",
+            "address",
+            "image_url",
+            "booking_enabled",
+            "slot_duration_minutes",
+            "no_show_grace_minutes",
+            "booking_window_start",
+            "booking_window_end",
+        ]
 
 
 class LabUserSerializer(serializers.ModelSerializer):

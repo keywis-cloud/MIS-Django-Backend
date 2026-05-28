@@ -7,6 +7,7 @@ from apps.organisations.views import (
     AcceptInviteView,
     JoinRequestListCreateView,
     JoinRequestApproveView,
+    OrganisationBulkUserImportView,
 )
 
 app_name = "organisations"
@@ -26,4 +27,5 @@ urlpatterns = [
     # Join requests
     path("<int:org_id>/join-requests/", JoinRequestListCreateView.as_view(), name="join-requests"),
     path("<int:org_id>/join-requests/<int:pk>/", JoinRequestApproveView.as_view(), name="join-request-action"),
+    path("<int:org_id>/bulk-users/import/", OrganisationBulkUserImportView.as_view(), name="bulk-user-import"),
 ]

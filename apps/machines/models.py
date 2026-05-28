@@ -150,6 +150,17 @@ class MachineReservation(AuditedModel):
         default=MachineReservationStatus.NEW,
     )
     notes = models.TextField(null=True, blank=True)
+    approved_by = models.ForeignKey(
+        "users.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="approved_machine_reservations",
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    checked_in_at = models.DateTimeField(null=True, blank=True)
+    checked_out_at = models.DateTimeField(null=True, blank=True)
+    auto_cancelled = models.BooleanField(default=False)
 
     class Meta:
         db_table = "machine_reservations"
@@ -162,3 +173,30 @@ class MachineReservation(AuditedModel):
 
     def __str__(self):
         return f"Reservation: {self.machine} [{self.booked_from} - {self.booked_till}]"
+
+
+class MachineReservationMaterial(AuditedModel):
+    machine_reservation = models.ForeignKey(
+        MachineReservation,
+        on_delete=models.CASCADE,
+        related_name="materials",
+    )
+    inventory_item = models.ForeignKey(
+        "inventory.InventoryItem",
+        on_delete=models.PROTECT,
+        related_name="reservation_materials",
+    )
+    quantity = models.DecimalField(max_digits=12, decimal_places=4)
+
+    class Meta:
+        db_table = "machine_reservation_materials"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["machine_reservation", "inventory_item"],
+                name="uq_machine_reservation_inventory_item",
+            ),
+            models.CheckConstraint(
+                check=models.Q(quantity__gt=0),
+                name="chk_reservation_material_qty_positive",
+            ),
+        ]

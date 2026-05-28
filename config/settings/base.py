@@ -150,7 +150,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
     ),
-    "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.OrganisationPagination",
+    "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.OrganisationCursorPagination",
     "PAGE_SIZE": 20,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
@@ -197,6 +197,12 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = TIME_ZONE
+CELERY_BEAT_SCHEDULE = {
+    "auto-cancel-no-show-reservations": {
+        "task": "apps.machines.tasks.auto_cancel_no_show_reservations",
+        "schedule": 300.0,
+    }
+}
 if CELERY_BROKER_URL.startswith("rediss://") or CELERY_RESULT_BACKEND.startswith("rediss://"):
     CELERY_BROKER_USE_SSL = {"ssl_cert_reqs": "none"}
     CELERY_REDIS_BACKEND_USE_SSL = {"ssl_cert_reqs": "none"}

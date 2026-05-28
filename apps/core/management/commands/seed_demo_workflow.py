@@ -80,11 +80,21 @@ class Command(BaseCommand):
         org = self.seed_organisation(users)
         roles = self.seed_roles(org, users["platform.admin@technoventor.com"])
         lab = self.seed_lab(org, users, roles)
+        secondary_lab = self.seed_secondary_lab(org, users, roles)
         inventory_item = self.seed_inventory(lab, users["lab.manager@technoventor.com"])
-        self.seed_cart(lab, users, inventory_item)
+        extra_inventory_items = self.seed_additional_inventory(
+            lab, users["lab.manager@technoventor.com"]
+        )
+        self.seed_additional_inventory(secondary_lab, users["lab.manager@technoventor.com"])
         project = self.seed_project(lab, users, inventory_item)
+        self.seed_additional_projects(
+            lab, users, extra_inventory_items[0] if extra_inventory_items else inventory_item
+        )
         machine = self.seed_machine(lab, project, users)
+        self.seed_machine(secondary_lab, project, users)
         self.seed_attendance(lab, users, roles)
+        self.seed_additional_attendance(lab, users, roles)
+        self.seed_cart(lab, users["researcher@technoventor.com"], [inventory_item, *extra_inventory_items])
         self.seed_billing(org, users["org.admin@technoventor.com"])
         self.seed_join_request(org, lab, users["join.request@technoventor.com"])
 
@@ -231,6 +241,43 @@ class Command(BaseCommand):
             )
         return lab
 
+    def seed_secondary_lab(self, org, users, roles):
+        lab, _ = Lab.objects.update_or_create(
+            organisation=org,
+            name="Rapid Prototyping Lab",
+            defaults={
+                "description": "Secondary lab for cross-lab data and realistic dashboard metrics.",
+                "phone": "+91-7777777777",
+                "address": {"city": "Nagpur", "floor": "2"},
+                "is_active": True,
+                "created_by": users["org.admin@technoventor.com"],
+            },
+        )
+
+        assignments = {
+            "platform.admin@technoventor.com": "Organisation Admin",
+            "org.admin@technoventor.com": "Organisation Admin",
+            "lab.manager@technoventor.com": "Lab Manager",
+            "researcher@technoventor.com": "Researcher",
+        }
+        for email, role_name in assignments.items():
+            lab_user, _ = LabUser.objects.update_or_create(
+                lab=lab,
+                user=users[email],
+                defaults={
+                    "role": roles[role_name],
+                    "created_by": users["org.admin@technoventor.com"],
+                },
+            )
+            LabUserRFID.objects.update_or_create(
+                lab_user=lab_user,
+                defaults={
+                    "rfid_uid": f"RAPID-{users[email].id:04d}",
+                    "created_by": users["lab.manager@technoventor.com"],
+                },
+            )
+        return lab
+
     def seed_inventory(self, lab, creator):
         category, _ = ItemCategory.objects.update_or_create(
             lab=lab,
@@ -275,20 +322,59 @@ class Command(BaseCommand):
         )
         return item
 
-    def seed_cart(self, lab, users, inventory_item):
-        CartItem.objects.update_or_create(
-            user=users["researcher@technoventor.com"],
-            lab=lab,
-            item=inventory_item,
-            defaults={
-                "cart_quantity": Decimal("1"),
-                "return_date": None,
-                "deleted_at": None,
-                "deleted_by": None,
-                "created_by": users["researcher@technoventor.com"],
-                "updated_by": users["researcher@technoventor.com"],
-            },
-        )
+    def seed_additional_inventory(self, lab, creator):
+        unit = ItemUnit.objects.filter(lab=lab, symbol="pcs").first()
+        if not unit:
+            unit = ItemUnit.objects.create(
+                lab=lab,
+                name="Pieces",
+                symbol="pcs",
+                created_by=creator,
+            )
+
+        category_map = {
+            "Electronics": [
+                ("DEMO-ARDUINO-001", "Arduino Uno R3", InventoryItemType.REUSABLE, Decimal("18"), Decimal("4")),
+                ("DEMO-SENSOR-001", "Ultrasonic Sensor HC-SR04", InventoryItemType.CONSUMABLE, Decimal("60"), Decimal("15")),
+            ],
+            "Mechanical": [
+                ("DEMO-BOLT-M4", "M4 Bolt Pack", InventoryItemType.CONSUMABLE, Decimal("500"), Decimal("120")),
+            ],
+        }
+        created_items = []
+        for category_name, specs in category_map.items():
+            category, _ = ItemCategory.objects.update_or_create(
+                lab=lab,
+                name=category_name,
+                defaults={"created_by": creator},
+            )
+            for sku, name, item_type, quantity, threshold in specs:
+                item, _ = InventoryItem.objects.update_or_create(
+                    lab=lab,
+                    sku=sku,
+                    defaults={
+                        "category": category,
+                        "unit": unit,
+                        "name": name,
+                        "description": f"Demo item for {category_name.lower()} workflows.",
+                        "type": item_type,
+                        "quantity": quantity,
+                        "threshold": threshold,
+                        "created_by": creator,
+                    },
+                )
+                InventoryMovement.objects.get_or_create(
+                    item=item,
+                    type=InventoryMovementType.IN,
+                    reference=f"DEMO-STOCK-{sku}",
+                    defaults={
+                        "quantity": quantity,
+                        "note": "Initial stock for demo scenarios.",
+                        "created_by": creator,
+                    },
+                )
+                created_items.append(item)
+        return created_items
 
     def seed_project(self, lab, users, inventory_item):
         project, _ = Project.objects.update_or_create(
@@ -331,6 +417,63 @@ class Command(BaseCommand):
         )
         return project
 
+    def seed_additional_projects(self, lab, users, inventory_item):
+        manager = users["lab.manager@technoventor.com"]
+        researcher = users["researcher@technoventor.com"]
+
+        active_project, _ = Project.objects.update_or_create(
+            lab=lab,
+            title="Campus Delivery Robot",
+            defaults={
+                "description": "Autonomous navigation and obstacle-avoidance prototype.",
+                "priority": "very high",
+                "status": "ACTIVE",
+                "start_date": date.today() - timedelta(days=14),
+                "created_by": manager,
+            },
+        )
+        ProjectUser.objects.update_or_create(
+            project=active_project,
+            user=researcher,
+            defaults={"is_owner": True, "created_by": manager},
+        )
+
+        planning_project, _ = Project.objects.update_or_create(
+            lab=lab,
+            title="Air Quality Telemetry Node",
+            defaults={
+                "description": "Low-power edge telemetry unit with cloud dashboard.",
+                "priority": "medium",
+                "status": "ACTIVE",
+                "start_date": date.today() - timedelta(days=5),
+                "created_by": researcher,
+            },
+        )
+        ProjectUser.objects.update_or_create(
+            project=planning_project,
+            user=users["member@technoventor.com"],
+            defaults={"is_owner": False, "created_by": researcher},
+        )
+
+        approved_order, _ = ProjectOrder.objects.update_or_create(
+            number="ORD-DEMO002",
+            defaults={
+                "project": active_project,
+                "status": "APPROVED",
+                "notes": "Approved order for robotics prototype assembly.",
+                "created_by": researcher,
+            },
+        )
+        ProjectOrderLine.objects.update_or_create(
+            project_order=approved_order,
+            inventory_item=inventory_item,
+            defaults={
+                "quantity": Decimal("4"),
+                "unit_price": Decimal("950"),
+                "created_by": researcher,
+            },
+        )
+
     def seed_machine(self, lab, project, users):
         machine, _ = Machine.objects.update_or_create(
             lab=lab,
@@ -353,51 +496,28 @@ class Command(BaseCommand):
                 "created_by": users["lab.manager@technoventor.com"],
             },
         )
-        current_start = timezone.now() - timedelta(hours=1)
-        current_reservation = MachineReservation.objects.filter(
+        MachineReservation.objects.update_or_create(
             machine=machine,
             project=project,
-            notes="Active demo reservation for scan-machine testing.",
-        ).first()
-        if current_reservation:
-            current_reservation.booked_from = current_start
-            current_reservation.booked_till = timezone.now() + timedelta(hours=4)
-            current_reservation.status = "APPROVED"
-            current_reservation.updated_by = users["researcher@technoventor.com"]
-            current_reservation.save(update_fields=["booked_from", "booked_till", "status", "updated_by", "updated_at"])
-        else:
-            MachineReservation.objects.create(
-                machine=machine,
-                project=project,
-                booked_from=current_start,
-                booked_till=timezone.now() + timedelta(hours=4),
-                status="APPROVED",
-                notes="Active demo reservation for scan-machine testing.",
-                created_by=users["researcher@technoventor.com"],
-            )
-
-        pending_start = timezone.now().replace(minute=0, second=0, microsecond=0) + timedelta(days=1)
-        pending_reservation = MachineReservation.objects.filter(
+            booked_from=timezone.now() + timedelta(hours=2),
+            defaults={
+                "booked_till": timezone.now() + timedelta(hours=4),
+                "status": "APPROVED",
+                "notes": "Demo reservation.",
+                "created_by": users["researcher@technoventor.com"],
+            },
+        )
+        MachineReservation.objects.update_or_create(
             machine=machine,
             project=project,
-            notes="Pending demo reservation for approvals testing.",
-        ).first()
-        if pending_reservation:
-            pending_reservation.booked_from = pending_start
-            pending_reservation.booked_till = pending_start + timedelta(hours=2)
-            pending_reservation.status = "NEW"
-            pending_reservation.updated_by = users["researcher@technoventor.com"]
-            pending_reservation.save(update_fields=["booked_from", "booked_till", "status", "updated_by", "updated_at"])
-        else:
-            MachineReservation.objects.create(
-                machine=machine,
-                project=project,
-                booked_from=pending_start,
-                booked_till=pending_start + timedelta(hours=2),
-                status="NEW",
-                notes="Pending demo reservation for approvals testing.",
-                created_by=users["researcher@technoventor.com"],
-            )
+            booked_from=timezone.now() + timedelta(days=1),
+            defaults={
+                "booked_till": timezone.now() + timedelta(days=1, hours=2),
+                "status": "PENDING",
+                "notes": "Pending reservation for approval queue demo.",
+                "created_by": users["member@technoventor.com"],
+            },
+        )
         return machine
 
     def seed_attendance(self, lab, users, roles):
@@ -419,6 +539,39 @@ class Command(BaseCommand):
                 "created_by": users["member@technoventor.com"],
             },
         )
+
+    def seed_additional_attendance(self, lab, users, roles):
+        researcher_lab_user = LabUser.objects.get(
+            lab=lab,
+            user=users["researcher@technoventor.com"],
+            role=roles["Researcher"],
+        )
+        check_in = timezone.now() - timedelta(days=1, hours=2)
+        UserAttendance.objects.update_or_create(
+            lab=lab,
+            user=users["researcher@technoventor.com"],
+            check_in_at=check_in,
+            defaults={
+                "lab_user": researcher_lab_user,
+                "check_out_at": check_in + timedelta(hours=3),
+                "status": AttendanceStatus.APPROVED,
+                "notes": "Approved attendance entry for analytics realism.",
+                "created_by": users["lab.manager@technoventor.com"],
+            },
+        )
+
+    def seed_cart(self, lab, user, items):
+        for index, item in enumerate(items[:3]):
+            CartItem.objects.update_or_create(
+                user=user,
+                lab=lab,
+                item=item,
+                defaults={
+                    "cart_quantity": Decimal(str(index + 1)),
+                    "return_date": date.today() + timedelta(days=7 + index),
+                    "created_by": user,
+                },
+            )
 
     def seed_billing(self, org, creator):
         plan = Plan.objects.filter(is_active=True, is_public=True).order_by("amount").first()

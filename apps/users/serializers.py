@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
-from apps.users.models import User
+from apps.users.models import User, UserNotification
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -61,3 +61,20 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         user = self.user
         data["user"] = UserSerializer(user).data
         return data
+
+
+class UserNotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = UserNotification
+        fields = [
+            "id",
+            "title",
+            "message",
+            "type",
+            "action_url",
+            "metadata",
+            "is_read",
+            "read_at",
+            "created_at",
+        ]
+        read_only_fields = ["id", "read_at", "created_at"]

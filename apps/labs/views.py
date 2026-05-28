@@ -25,7 +25,7 @@ from apps.organisations.serializers import OrganisationJoinRequestSerializer
 @extend_schema(tags=["Labs"])
 class LabListCreateView(generics.ListCreateAPIView):
     """List all labs in an org or create a new one."""
-    permission_classes = [IsAuthenticatedWithJWT]
+    permission_classes = [IsAuthenticatedWithJWT, IsOrgAdmin]
 
     def get_serializer_class(self):
         if self.request.method == "POST":
@@ -48,7 +48,7 @@ class LabListCreateView(generics.ListCreateAPIView):
 @extend_schema(tags=["Labs"])
 class LabDetailView(generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update, or soft-delete a lab."""
-    permission_classes = [IsAuthenticatedWithJWT]
+    permission_classes = [IsAuthenticatedWithJWT, IsOrgAdmin]
 
     def get_serializer_class(self):
         if self.request.method in ("PUT", "PATCH"):

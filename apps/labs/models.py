@@ -31,6 +31,11 @@ class Lab(AuditedModel):
         help_text="Used by IoT lab hardware for X-Lab-Key authentication.",
     )
     image_url = models.TextField(null=True, blank=True)
+    booking_enabled = models.BooleanField(default=True)
+    slot_duration_minutes = models.PositiveIntegerField(default=60)
+    no_show_grace_minutes = models.PositiveIntegerField(default=30)
+    booking_window_start = models.TimeField(default="09:00")
+    booking_window_end = models.TimeField(default="18:00")
 
     class Meta:
         db_table = "labs"

@@ -14,13 +14,22 @@ Two endpoint families:
 """
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.db import transaction
 from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiTypes
 
 from apps.core.permissions import IsAuthenticatedWithJWT, IsLabAuthenticated
-from apps.machines.models import Machine, MachineAttribute, MachineLog, MachineReservation, MachineStatus
+from apps.machines.models import (
+    Machine,
+    MachineAttribute,
+    MachineLog,
+    MachineReservation,
+    MachineStatus,
+    MachineReservationMaterial,
+    MachineReservationStatus,
+)
 from apps.machines.serializers import (
     MachineSerializer,
     MachineCreateSerializer,
@@ -32,6 +41,10 @@ from apps.machines.serializers import (
     MachineConsumeSerializer,
 )
 from apps.labs.models import LabUserRFID
+from apps.labs.models import LabUser
+from apps.inventory.models import InventoryItem, InventoryMovement
+from apps.users.notifications import notify_users
+from apps.users.models import UserNotificationType
 
 
 # ==================== Dashboard Views ====================
@@ -140,7 +153,39 @@ class MachineReservationListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         machine = get_object_or_404(Machine, pk=self.kwargs["machine_id"])
-        serializer.save(machine=machine, created_by=self.request.user)
+        materials_payload = serializer.validated_data.pop("materials", [])
+        with transaction.atomic():
+            reservation = serializer.save(machine=machine, created_by=self.request.user)
+            for entry in materials_payload:
+                item = get_object_or_404(
+                    InventoryItem,
+                    pk=entry["item_id"],
+                    lab=machine.lab,
+                    deleted_at__isnull=True,
+                )
+                MachineReservationMaterial.objects.create(
+                    machine_reservation=reservation,
+                    inventory_item=item,
+                    quantity=entry["quantity"],
+                    created_by=self.request.user,
+                )
+
+            managers = [
+                member.user
+                for member in LabUser.objects.select_related("user", "role").filter(
+                    lab=machine.lab,
+                    deleted_at__isnull=True,
+                    role__name__icontains="manager",
+                )
+            ]
+            notify_users(
+                managers,
+                title="New machine booking request",
+                message=f"{self.request.user.get_full_name()} requested {machine.name}.",
+                notification_type=UserNotificationType.BOOKING_REQUEST,
+                action_url="/approvals",
+                metadata={"reservation_id": reservation.id},
+            )
 
 
 @extend_schema(tags=["Machines - Reservations"])
@@ -200,17 +245,91 @@ class MachineReservationActionView(APIView):
     def patch(self, request, pk):
         serializer = MachineReservationActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        reservation = get_object_or_404(MachineReservation, pk=pk)
+        reservation = get_object_or_404(
+            MachineReservation.objects.select_related("machine", "machine__lab"),
+            pk=pk,
+        )
         status_map = {
             "approve": "APPROVED",
             "reject": "REJECTED",
             "cancel": "CANCELLED",
         }
-        reservation.status = status_map[serializer.validated_data["action"]]
-        if serializer.validated_data.get("notes"):
-            reservation.notes = serializer.validated_data["notes"]
-        reservation.updated_by = request.user
-        reservation.save(update_fields=["status", "notes", "updated_by", "updated_at"])
+        action = serializer.validated_data["action"]
+        with transaction.atomic():
+            reservation = MachineReservation.objects.select_for_update().get(pk=reservation.pk)
+            if action == "approve":
+                overlapping = MachineReservation.objects.select_for_update().filter(
+                    machine=reservation.machine,
+                    status=MachineReservationStatus.APPROVED,
+                    booked_from__lt=reservation.booked_till,
+                    booked_till__gt=reservation.booked_from,
+                    deleted_at__isnull=True,
+                ).exclude(pk=reservation.pk)
+                if overlapping.exists():
+                    return Response(
+                        {"error": True, "message": "Overlapping approved booking already exists."},
+                        status=status.HTTP_409_CONFLICT,
+                    )
+
+                for material in reservation.materials.select_related("inventory_item"):
+                    item = InventoryItem.objects.select_for_update().get(pk=material.inventory_item_id)
+                    if item.quantity < material.quantity:
+                        return Response(
+                            {
+                                "error": True,
+                                "message": f"Insufficient inventory for {item.name}.",
+                            },
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    item.quantity -= material.quantity
+                    item.updated_by = request.user
+                    item.save(update_fields=["quantity", "updated_by", "updated_at"])
+                    InventoryMovement.objects.create(
+                        item=item,
+                        type=InventoryMovement.MovementType.OUT,
+                        quantity=material.quantity,
+                        note="Reserved via machine booking approval",
+                        reference=f"machine_reservation:{reservation.pk}",
+                        created_by=request.user,
+                    )
+
+                reservation.approved_by = request.user
+                reservation.approved_at = timezone.now()
+
+            reservation.status = status_map[action]
+            if serializer.validated_data.get("notes"):
+                reservation.notes = serializer.validated_data["notes"]
+            reservation.updated_by = request.user
+            reservation.save(
+                update_fields=[
+                    "status",
+                    "notes",
+                    "updated_by",
+                    "updated_at",
+                    "approved_by",
+                    "approved_at",
+                ]
+            )
+
+        actor_name = request.user.get_full_name() or request.user.email
+        if action == "approve":
+            notify_users(
+                [reservation.created_by] if reservation.created_by else [],
+                title="Booking approved",
+                message=f"{actor_name} approved your booking for {reservation.machine.name}.",
+                notification_type=UserNotificationType.BOOKING_APPROVED,
+                action_url="/my-bookings",
+                metadata={"reservation_id": reservation.id},
+            )
+        elif action == "reject":
+            notify_users(
+                [reservation.created_by] if reservation.created_by else [],
+                title="Booking rejected",
+                message=f"{actor_name} rejected your booking for {reservation.machine.name}.",
+                notification_type=UserNotificationType.BOOKING_REJECTED,
+                action_url="/my-bookings",
+                metadata={"reservation_id": reservation.id},
+            )
         return Response(MachineReservationSerializer(reservation).data)
 
 

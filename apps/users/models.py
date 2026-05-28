@@ -95,3 +95,37 @@ class User(AbstractBaseUser, PermissionsMixin):
         if deleted_by:
             self.deleted_by_id = deleted_by.pk
         self.save(update_fields=["deleted_at", "deleted_by_id"])
+
+
+class UserNotificationType(models.TextChoices):
+    BOOKING_REQUEST = "BOOKING_REQUEST"
+    BOOKING_APPROVED = "BOOKING_APPROVED"
+    BOOKING_REJECTED = "BOOKING_REJECTED"
+    BOOKING_CANCELLED = "BOOKING_CANCELLED"
+    SLOT_OPEN = "SLOT_OPEN"
+    INVENTORY_ALERT = "INVENTORY_ALERT"
+    GENERAL = "GENERAL"
+
+
+class UserNotification(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
+    title = models.CharField(max_length=200)
+    message = models.TextField()
+    type = models.CharField(
+        max_length=30,
+        choices=UserNotificationType.choices,
+        default=UserNotificationType.GENERAL,
+    )
+    action_url = models.TextField(null=True, blank=True)
+    metadata = models.JSONField(default=dict, blank=True)
+    is_read = models.BooleanField(default=False)
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "user_notifications"
+        indexes = [
+            models.Index(fields=["user", "is_read"], name="idx_user_notifications_unread"),
+            models.Index(fields=["created_at"], name="idx_user_notifications_created"),
+        ]
+        ordering = ["-created_at"]
