@@ -7,6 +7,21 @@ PORT="${PORT:-5555}"
 WORKERS="${GUNICORN_WORKERS:-4}"
 THREADS="${GUNICORN_THREADS:-4}"
 TIMEOUT="${GUNICORN_TIMEOUT:-120}"
+RUN_MIGRATIONS="${RUN_MIGRATIONS:-true}"
+COLLECT_STATIC="${COLLECT_STATIC:-true}"
+SEED_DEMO_DATA="${SEED_DEMO_DATA:-false}"
+
+if [ "$RUN_MIGRATIONS" = "true" ]; then
+  python manage.py migrate --noinput
+fi
+
+if [ "$COLLECT_STATIC" = "true" ]; then
+  python manage.py collectstatic --noinput
+fi
+
+if [ "$SEED_DEMO_DATA" = "true" ]; then
+  python manage.py seed_demo_workflow
+fi
 
 exec gunicorn config.wsgi:application \
   --bind "0.0.0.0:${PORT}" \
