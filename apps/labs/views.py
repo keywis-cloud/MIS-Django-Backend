@@ -33,11 +33,9 @@ class LabListCreateView(generics.ListCreateAPIView):
         return LabSerializer
 
     def get_queryset(self):
-        return Lab.objects.filter(
-            organisation_id=self.kwargs["org_id"],
-            lab_users__user=self.request.user,
-            lab_users__deleted_at__isnull=True,
-        ).distinct()
+        # Org admins should see all labs in the organisation, including newly
+        # created labs before lab-level memberships are assigned.
+        return Lab.objects.filter(organisation_id=self.kwargs["org_id"])
 
     def perform_create(self, serializer):
         from apps.organisations.models import Organisation
