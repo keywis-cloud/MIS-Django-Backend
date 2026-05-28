@@ -112,3 +112,102 @@ class NotificationStreamView(APIView):
         response = StreamingHttpResponse(event_stream(), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache"
         return response
+
+
+@extend_schema(tags=["Users"])
+class UserInvitationsView(APIView):
+    """List pending organization invitations for the current user."""
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def get(self, request):
+        from apps.organisations.models import OrganisationInvite, OrganisationInviteStatus
+        now = timezone.now()
+        invites = OrganisationInvite.objects.filter(
+            email__iexact=request.user.email,
+            status=OrganisationInviteStatus.PENDING,
+            expires_at__gt=now
+        ).select_related("organisation", "lab", "role")
+
+        data = []
+        for invite in invites:
+            data.append({
+                "id": invite.id,
+                "organisation_name": invite.organisation.name,
+                "lab_name": invite.lab.name if invite.lab else "All Labs",
+                "role_name": invite.role.name if invite.role else "Member",
+                "status": invite.status,
+                "expires_at": invite.expires_at.isoformat(),
+                "created_at": invite.created_at.isoformat(),
+            })
+
+        return Response({"error": False, "data": data}, status=status.HTTP_200_OK)
+
+
+@extend_schema(tags=["Users"])
+class UserInvitationDetailView(APIView):
+    """Accept or reject a pending invitation."""
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def patch(self, request, pk):
+        from apps.organisations.models import OrganisationInvite, OrganisationInviteStatus, OrganisationUser
+        from apps.labs.models import LabUser
+        try:
+            invite = OrganisationInvite.objects.get(
+                id=pk,
+                email__iexact=request.user.email,
+                status=OrganisationInviteStatus.PENDING
+            )
+        except OrganisationInvite.DoesNotExist:
+            return Response(
+                {"error": True, "message": "Invitation not found or already processed."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if invite.expires_at < timezone.now():
+            invite.status = OrganisationInviteStatus.EXPIRED
+            invite.save(update_fields=["status"])
+            return Response(
+                {"error": True, "message": "Invitation has expired."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        new_status = request.data.get("status")
+        if new_status not in ("ACCEPTED", "REJECTED"):
+            return Response(
+                {"error": True, "message": "Invalid status. Must be 'ACCEPTED' or 'REJECTED'."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if new_status == "ACCEPTED":
+            # Add user to organisation
+            OrganisationUser.objects.get_or_create(
+                organisation=invite.organisation,
+                user=request.user,
+                defaults={"created_by": request.user}
+            )
+
+            # Add user to lab if specified
+            if invite.lab and invite.role:
+                LabUser.objects.get_or_create(
+                    lab=invite.lab,
+                    user=request.user,
+                    defaults={
+                        "role": invite.role,
+                        "created_by": request.user
+                    }
+                )
+
+            invite.status = OrganisationInviteStatus.ACCEPTED
+            invite.accepted_by = request.user
+            invite.accepted_at = timezone.now()
+            invite.save(update_fields=["status", "accepted_by", "accepted_at"])
+            message = "Invitation accepted successfully."
+        else:
+            invite.status = OrganisationInviteStatus.REJECTED
+            invite.save(update_fields=["status"])
+            message = "Invitation rejected successfully."
+
+        return Response({"error": False, "message": message}, status=status.HTTP_200_OK)
+
+    def put(self, request, pk):
+        return self.patch(request, pk)

@@ -8,6 +8,8 @@ from apps.users.views import (
     NotificationListView,
     NotificationReadView,
     NotificationStreamView,
+    UserInvitationsView,
+    UserInvitationDetailView,
 )
 
 app_name = "users"
@@ -22,6 +24,8 @@ urlpatterns = [
     path("notifications/", NotificationListView.as_view(), name="notifications-list"),
     path("notifications/<int:pk>/read/", NotificationReadView.as_view(), name="notifications-read"),
     path("notifications/stream/", NotificationStreamView.as_view(), name="notifications-stream"),
+    path("me/invitations/", UserInvitationsView.as_view(), name="me-invitations"),
+    path("me/invitations/<int:pk>/", UserInvitationDetailView.as_view(), name="me-invitations-detail"),
     path("register/", UserRegistrationView.as_view(), name="register"),
     path("<int:pk>/", UserDetailView.as_view(), name="user-detail"),
 ]
