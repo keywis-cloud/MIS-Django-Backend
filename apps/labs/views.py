@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema
 
 from apps.core.permissions import IsAuthenticatedWithJWT, IsOrgAdmin
+from apps.inventory.services import ensure_default_units_for_lab
 from apps.labs.models import Lab, LabUser, LabUserRFID
 from apps.labs.serializers import (
     LabSerializer,
@@ -62,7 +63,8 @@ class LabListCreateView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         from apps.organisations.models import Organisation
         org = get_object_or_404(Organisation, pk=self.kwargs["org_id"])
-        serializer.save(organisation=org, created_by=self.request.user)
+        lab = serializer.save(organisation=org, created_by=self.request.user)
+        ensure_default_units_for_lab(lab, created_by=self.request.user)
 
 
 @extend_schema(tags=["Labs"])

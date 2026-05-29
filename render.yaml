@@ -4,7 +4,7 @@ services:
     runtime: docker
     plan: free
     healthCheckPath: /api/v1/health/
-    preDeployCommand: python manage.py migrate --noinput && python manage.py collectstatic --noinput
+    preDeployCommand: python manage.py migrate --noinput && python manage.py collectstatic --noinput && python manage.py seed_default_units
     envVars:
       - key: DJANGO_SETTINGS_MODULE
         value: config.settings.production

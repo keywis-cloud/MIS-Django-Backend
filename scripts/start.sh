@@ -13,6 +13,7 @@ SEED_DEMO_DATA="${SEED_DEMO_DATA:-false}"
 
 if [ "$RUN_MIGRATIONS" = "true" ]; then
   python manage.py migrate --noinput
+  python manage.py seed_default_units
 fi
 
 if [ "$COLLECT_STATIC" = "true" ]; then
