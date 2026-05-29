@@ -25,7 +25,12 @@ from apps.organisations.serializers import OrganisationJoinRequestSerializer
 @extend_schema(tags=["Labs"])
 class LabListCreateView(generics.ListCreateAPIView):
     """List all labs in an org or create a new one."""
-    permission_classes = [IsAuthenticatedWithJWT, IsOrgAdmin]
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsAuthenticatedWithJWT(), IsOrgAdmin()]
+        return [IsAuthenticatedWithJWT()]
 
     def get_serializer_class(self):
         if self.request.method == "POST":
@@ -33,9 +38,26 @@ class LabListCreateView(generics.ListCreateAPIView):
         return LabSerializer
 
     def get_queryset(self):
-        # Org admins should see all labs in the organisation, including newly
-        # created labs before lab-level memberships are assigned.
-        return Lab.objects.filter(organisation_id=self.kwargs["org_id"])
+        # Org admins should see all labs in the organisation.
+        # Regular users (like students and lab managers) should only see labs they are members of.
+        from apps.organisations.models import OrganisationUser
+        org_id = self.kwargs["org_id"]
+        
+        is_admin = OrganisationUser.objects.filter(
+            organisation_id=org_id,
+            user=self.request.user,
+            is_admin=True,
+            deleted_at__isnull=True
+        ).exists()
+        
+        if is_admin:
+            return Lab.objects.filter(organisation_id=org_id)
+        
+        return Lab.objects.filter(
+            organisation_id=org_id,
+            lab_users__user=self.request.user,
+            lab_users__deleted_at__isnull=True
+        ).distinct()
 
     def perform_create(self, serializer):
         from apps.organisations.models import Organisation
