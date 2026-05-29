@@ -197,15 +197,24 @@ class UserInvitationDetailView(APIView):
                     }
                 )
 
-            invite.status = OrganisationInviteStatus.ACCEPTED
+            message = "Invitation accepted successfully."
+        else:
+            message = "Invitation rejected successfully."
+
+        # Avoid uq_org_invite unique constraint violation by removing any prior invites
+        # for this email in the same organisation.
+        OrganisationInvite.objects.filter(
+            organisation=invite.organisation,
+            email__iexact=invite.email
+        ).exclude(id=invite.id).delete()
+
+        invite.status = new_status
+        if new_status == "ACCEPTED":
             invite.accepted_by = request.user
             invite.accepted_at = timezone.now()
             invite.save(update_fields=["status", "accepted_by", "accepted_at"])
-            message = "Invitation accepted successfully."
         else:
-            invite.status = OrganisationInviteStatus.REJECTED
             invite.save(update_fields=["status"])
-            message = "Invitation rejected successfully."
 
         return Response({"error": False, "message": message}, status=status.HTTP_200_OK)
 

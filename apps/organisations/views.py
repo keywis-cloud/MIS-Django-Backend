@@ -153,6 +153,13 @@ class AcceptInviteView(APIView):
             defaults={"created_by": request.user},
         )
 
+        # Avoid uq_org_invite unique constraint violation by removing any prior invites
+        # for this email in the same organisation.
+        OrganisationInvite.objects.filter(
+            organisation=invite.organisation,
+            email__iexact=invite.email
+        ).exclude(id=invite.id).delete()
+
         invite.status = OrganisationInviteStatus.ACCEPTED
         invite.accepted_by = request.user
         invite.accepted_at = timezone.now()
