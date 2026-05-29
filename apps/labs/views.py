@@ -68,7 +68,12 @@ class LabListCreateView(generics.ListCreateAPIView):
 @extend_schema(tags=["Labs"])
 class LabDetailView(generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update, or soft-delete a lab."""
-    permission_classes = [IsAuthenticatedWithJWT, IsOrgAdmin]
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def get_permissions(self):
+        if self.request.method in ("PUT", "PATCH", "DELETE"):
+            return [IsAuthenticatedWithJWT(), IsOrgAdmin()]
+        return [IsAuthenticatedWithJWT()]
 
     def get_serializer_class(self):
         if self.request.method in ("PUT", "PATCH"):
@@ -79,7 +84,26 @@ class LabDetailView(generics.RetrieveUpdateDestroyAPIView):
         return Lab.objects.filter(organisation_id=self.kwargs["org_id"])
 
     def get_object(self):
-        return get_object_or_404(self.get_queryset(), pk=self.kwargs["lab_id"])
+        lab = get_object_or_404(self.get_queryset(), pk=self.kwargs["lab_id"])
+        
+        # Enforce that either they are an Org Admin or they have an active membership in this lab
+        from apps.organisations.models import OrganisationUser
+        is_admin = OrganisationUser.objects.filter(
+            organisation_id=self.kwargs["org_id"],
+            user=self.request.user,
+            is_admin=True,
+            deleted_at__isnull=True
+        ).exists()
+        
+        if not is_admin:
+            has_membership = lab.lab_users.filter(
+                user=self.request.user,
+                deleted_at__isnull=True
+            ).exists()
+            if not has_membership:
+                self.permission_denied(self.request, message="You do not have access to this lab.")
+                
+        return lab
 
     def perform_destroy(self, instance):
         instance.soft_delete(deleted_by=self.request.user)
