@@ -12,6 +12,7 @@ from apps.machines.views import (
     UserMachineReservationListView,
     MachineConsumeView,
     MachineStatusIoTView,
+    MachineAttributeUpdateView,
 )
 
 app_name = "machines"
@@ -22,6 +23,7 @@ urlpatterns = [
     path("labs/<int:lab_id>/<int:machine_id>/", MachineDetailView.as_view(), name="machine-detail"),
     path("labs/<int:lab_id>/<int:machine_id>/status/", MachineStatusView.as_view(), name="machine-status-update"),
     path("labs/<int:lab_id>/<int:machine_id>/logs/", MachineLogListView.as_view(), name="machine-logs"),
+    path("labs/<int:lab_id>/<int:machine_id>/attributes/", MachineAttributeUpdateView.as_view(), name="machine-attributes-update"),
     path("labs/<int:lab_id>/<int:machine_id>/reservations/", MachineReservationListCreateView.as_view(), name="machine-reservations"),
     path("labs/<int:lab_id>/<int:machine_id>/reservations/current/", CurrentMachineReservationView.as_view(), name="machine-current-reservation"),
     path("reservations/me/", UserMachineReservationListView.as_view(), name="user-machine-reservations"),

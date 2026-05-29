@@ -546,3 +546,38 @@ class MachineStatusIoTView(APIView):
                 "data": [{"status": machine.status}],
             }
         )
+
+
+class MachineAttributeUpdateView(APIView):
+    """Update or create a machine attribute (e.g. default materials)."""
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def post(self, request, lab_id, machine_id):
+        from apps.machines.models import Machine, MachineAttribute
+        machine = get_object_or_404(Machine, pk=machine_id, lab_id=lab_id)
+        
+        # Enforce Org Admin or Lab Manager permissions
+        from apps.labs.models import LabUser
+        is_admin_or_manager = request.user.organisation_memberships.filter(
+            organisation=machine.lab.organisation, is_admin=True
+        ).exists() or LabUser.objects.filter(
+            lab=machine.lab, user=request.user, role__name__icontains="manager"
+        ).exists()
+        
+        if not is_admin_or_manager:
+            return Response(
+                {"error": True, "message": "Only Lab Managers or Org Admins can manage machine settings."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        key = request.data.get("key")
+        value = request.data.get("value")
+        if not key:
+            return Response({"error": True, "message": "Key is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        attribute, created = MachineAttribute.objects.update_or_create(
+            machine=machine,
+            key=key,
+            defaults={"value": value}
+        )
+        return Response({"error": False, "data": {"id": attribute.id, "key": attribute.key, "value": attribute.value}})
