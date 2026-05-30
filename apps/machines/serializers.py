@@ -24,7 +24,7 @@ class MachineSerializer(serializers.ModelSerializer):
         model = Machine
         fields = [
             "id", "lab", "name", "description", "status", "image_url",
-            "model_number", "serial_number", "purchased_at",
+            "model_number", "serial_number", "purchased_at", "api_key",
             "attributes", "created_at", "updated_at",
         ]
         read_only_fields = ["id", "lab", "api_key", "created_at", "updated_at"]
@@ -34,6 +34,13 @@ class MachineCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Machine
         fields = ["name", "description", "image_url", "model_number", "serial_number", "purchased_at"]
+
+
+class MachineApiKeySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Machine
+        fields = ["id", "name", "api_key"]
+        read_only_fields = fields
 
 
 class MachineStatusUpdateSerializer(serializers.Serializer):

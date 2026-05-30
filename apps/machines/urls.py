@@ -2,6 +2,7 @@ from django.urls import path
 from apps.machines.views import (
     MachineListCreateView,
     MachineDetailView,
+    MachineApiKeyView,
     MachineStatusView,
     MachineLogListView,
     MachineReservationListCreateView,
@@ -21,6 +22,7 @@ urlpatterns = [
     # Dashboard endpoints (JWT auth)
     path("labs/<int:lab_id>/", MachineListCreateView.as_view(), name="machine-list-create"),
     path("labs/<int:lab_id>/<int:machine_id>/", MachineDetailView.as_view(), name="machine-detail"),
+    path("labs/<int:lab_id>/<int:machine_id>/api-key/", MachineApiKeyView.as_view(), name="machine-api-key"),
     path("labs/<int:lab_id>/<int:machine_id>/status/", MachineStatusView.as_view(), name="machine-status-update"),
     path("labs/<int:lab_id>/<int:machine_id>/logs/", MachineLogListView.as_view(), name="machine-logs"),
     path("labs/<int:lab_id>/<int:machine_id>/attributes/", MachineAttributeUpdateView.as_view(), name="machine-attributes-update"),

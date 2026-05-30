@@ -33,6 +33,7 @@ from apps.machines.models import (
 from apps.machines.serializers import (
     MachineSerializer,
     MachineCreateSerializer,
+    MachineApiKeySerializer,
     MachineStatusUpdateSerializer,
     MachineLogSerializer,
     MachineReservationSerializer,
@@ -66,13 +67,22 @@ class MachineListCreateView(generics.ListCreateAPIView):
         from apps.labs.models import Lab
         lab = get_object_or_404(Lab, pk=self.kwargs["lab_id"])
         machine = serializer.save(lab=lab, created_by=self.request.user)
-        # Log initial status
         MachineLog.objects.create(
             machine=machine,
             previous_status=MachineStatus.OFF,
             new_status=MachineStatus.OFF,
             notes="Machine created.",
             created_by=self.request.user,
+        )
+        self.created_machine = machine
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        self.perform_create(serializer)
+        return Response(
+            MachineSerializer(self.created_machine).data,
+            status=status.HTTP_201_CREATED,
         )
 
 
@@ -94,6 +104,21 @@ class MachineDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def perform_destroy(self, instance):
         instance.soft_delete(deleted_by=self.request.user)
+
+
+@extend_schema(tags=["Machines"])
+class MachineApiKeyView(APIView):
+    """Return the IoT API key (UUID) for a machine."""
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def get(self, request, lab_id, machine_id):
+        machine = get_object_or_404(
+            Machine,
+            pk=machine_id,
+            lab_id=lab_id,
+            deleted_at__isnull=True,
+        )
+        return Response(MachineApiKeySerializer(machine).data)
 
 
 @extend_schema(tags=["Machines"])
