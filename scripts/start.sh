@@ -22,8 +22,11 @@ if [ "$COLLECT_STATIC" = "true" ]; then
   python manage.py collectstatic --noinput
 fi
 
-if [ "$SEED_DEMO_DATA" = "true" ]; then
+# Demo seed is local/staging only — never fail production boot if misconfigured on Render.
+if [ "$SEED_DEMO_DATA" = "true" ] && [ "$ALLOW_DEMO_SEED" = "true" ]; then
   python manage.py seed_demo_workflow
+elif [ "$SEED_DEMO_DATA" = "true" ]; then
+  echo "SEED_DEMO_DATA=true ignored (set ALLOW_DEMO_SEED=true only on private staging)."
 fi
 
 exec gunicorn config.wsgi:application \

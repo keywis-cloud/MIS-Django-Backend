@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.conf import settings
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from apps.attendance.models import AttendanceStatus, UserAttendance
@@ -83,10 +83,13 @@ class Command(BaseCommand):
             "true",
             "yes",
         ):
-            raise CommandError(
-                "seed_demo_workflow is disabled in production. "
-                "Use ALLOW_DEMO_SEED=true only on a private staging environment."
+            self.stdout.write(
+                self.style.WARNING(
+                    "Skipping seed_demo_workflow in production. "
+                    "For local demo data use DEBUG=True or ALLOW_DEMO_SEED=true on staging only."
+                )
             )
+            return
 
         users = self.seed_users()
         org = self.seed_organisation(users)
