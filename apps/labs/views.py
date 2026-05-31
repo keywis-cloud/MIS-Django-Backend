@@ -10,6 +10,7 @@ from drf_spectacular.utils import extend_schema
 
 from apps.core.permissions import IsAuthenticatedWithJWT, IsOrgAdmin
 from apps.inventory.services import ensure_default_units_for_lab
+from apps.iam.models import Permission, RolePermission
 from apps.labs.models import Lab, LabUser, LabUserRFID
 from apps.labs.serializers import (
     LabSerializer,
@@ -111,6 +112,67 @@ class LabDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def perform_destroy(self, instance):
         instance.soft_delete(deleted_by=self.request.user)
+
+
+@extend_schema(tags=["Labs"])
+class LabMyPermissionsView(APIView):
+    """Return permission codenames for the current user's role in this lab."""
+
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def get(self, request, org_id, lab_id):
+        lab = get_object_or_404(
+            Lab.objects.filter(organisation_id=org_id, deleted_at__isnull=True),
+            pk=lab_id,
+        )
+        from apps.organisations.models import OrganisationUser
+
+        is_org_admin = OrganisationUser.objects.filter(
+            organisation_id=org_id,
+            user=request.user,
+            is_admin=True,
+            deleted_at__isnull=True,
+        ).exists()
+
+        lab_user = (
+            LabUser.objects.select_related("role")
+            .filter(
+                lab=lab,
+                user=request.user,
+                deleted_at__isnull=True,
+            )
+            .first()
+        )
+        if not lab_user and not is_org_admin:
+            return Response(
+                {"error": True, "message": "You are not a member of this lab."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if is_org_admin and not lab_user:
+            codenames = list(Permission.objects.values_list("codename", flat=True))
+            role_name = "Organisation Admin"
+        elif lab_user and lab_user.role_id:
+            codenames = list(
+                RolePermission.objects.filter(role_id=lab_user.role_id).values_list(
+                    "permission__codename", flat=True
+                )
+            )
+            role_name = lab_user.role.name
+        else:
+            codenames = []
+            role_name = ""
+
+        return Response(
+            {
+                "error": False,
+                "data": {
+                    "permissions": sorted(set(codenames)),
+                    "role_name": role_name,
+                    "is_org_admin": is_org_admin,
+                },
+            }
+        )
 
 
 @extend_schema(tags=["Labs"])

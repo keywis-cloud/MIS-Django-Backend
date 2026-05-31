@@ -4,6 +4,7 @@ from apps.labs.views import (
     LabListCreateView,
     LabDetailView,
     LabBookingPolicyView,
+    LabMyPermissionsView,
     LabJoinRequestCreateView,
     LabUserListView,
     LabUserAddView,
@@ -26,6 +27,11 @@ urlpatterns = [
         "organisations/<int:org_id>/labs/<int:lab_id>/booking-policy/",
         LabBookingPolicyView.as_view(),
         name="lab-booking-policy",
+    ),
+    path(
+        "organisations/<int:org_id>/labs/<int:lab_id>/my-permissions/",
+        LabMyPermissionsView.as_view(),
+        name="lab-my-permissions",
     ),
 
     # Lab membership
