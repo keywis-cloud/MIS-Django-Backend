@@ -51,11 +51,43 @@ class ConsumeResult:
     attendance_action: Optional[str] = None  # "check_in" | "check_out"
 
 
+def rfid_uid_candidates(user_rfid: str) -> list[str]:
+    """
+    Possible card UIDs to match in the database for one ``user_rfid`` string.
+
+    Order matters: try the full string first (portal UID ``WOKWI-SIM-01``), then
+    last-segment split (``WOKWI-SIM-01-sim``), then first-segment (hex ``A1B2C3D4-name``).
+    """
+    raw = user_rfid.strip()
+    if not raw:
+        return []
+    seen: set[str] = set()
+    out: list[str] = []
+
+    def add(value: str) -> None:
+        uid = value.strip().upper()
+        if uid and uid not in seen:
+            seen.add(uid)
+            out.append(uid)
+
+    add(raw)
+    if "-" in raw:
+        add(raw.rsplit("-", 1)[0])
+        add(raw.split("-", 1)[0])
+    return out
+
+
 def parse_user_rfid(user_rfid: str) -> ParsedRfid:
-    parts = user_rfid.strip().split("-", 1)
-    card_uid = parts[0].upper()
-    block_payload = parts[1] if len(parts) > 1 else ""
-    return ParsedRfid(card_uid=card_uid, block_payload=block_payload)
+    """Legacy helper; RFID DB lookup uses :func:`rfid_uid_candidates` + :func:`resolve_rfid_card`."""
+    raw = user_rfid.strip()
+    if not raw:
+        return ParsedRfid(card_uid="", block_payload="")
+    if "-" not in raw:
+        return ParsedRfid(card_uid=raw.upper(), block_payload="")
+    if raw.count("-") >= 2:
+        uid, block = raw.rsplit("-", 1)
+        return ParsedRfid(card_uid=uid.upper(), block_payload=block)
+    return ParsedRfid(card_uid=raw.upper(), block_payload="")
 
 
 def iot_error(message: str, http_status: int = status.HTTP_400_BAD_REQUEST) -> Response:
@@ -74,13 +106,48 @@ def get_machine_by_api_key(machine_api_key: str) -> Machine:
     )
 
 
-def resolve_rfid_card(lab: Lab, card_uid: str) -> LabUserRFID:
-    return LabUserRFID.objects.select_related("lab_user__user").get(
-        rfid_uid=card_uid,
-        deleted_at__isnull=True,
-        lab_user__lab=lab,
-        lab_user__deleted_at__isnull=True,
-    )
+def resolve_rfid_card(lab: Lab, user_rfid: str) -> LabUserRFID:
+    """
+    Find RFID for this lab only (machine.lab).
+    Raises LabUserRFID.DoesNotExist if missing.
+    Raises ValueError with a clear message if the card exists in another lab.
+    """
+    candidates = rfid_uid_candidates(user_rfid)
+    if not candidates:
+        raise LabUserRFID.DoesNotExist
+
+    for uid in candidates:
+        match = (
+            LabUserRFID.objects.select_related("lab_user__user", "lab_user__lab")
+            .filter(
+                rfid_uid__iexact=uid,
+                deleted_at__isnull=True,
+                lab_user__lab=lab,
+                lab_user__deleted_at__isnull=True,
+            )
+            .first()
+        )
+        if match:
+            return match
+
+    for uid in candidates:
+        elsewhere = (
+            LabUserRFID.objects.select_related("lab_user__lab")
+            .filter(
+                rfid_uid__iexact=uid,
+                deleted_at__isnull=True,
+                lab_user__deleted_at__isnull=True,
+            )
+            .first()
+        )
+        if elsewhere:
+            other_lab = elsewhere.lab_user.lab
+            raise ValueError(
+                f"RFID '{uid}' is registered in lab '{other_lab.name}' (id={other_lab.pk}), "
+                f"but this machine belongs to lab '{lab.name}' (id={lab.pk}). "
+                f"Open lab '{lab.name}' → Users → Manage card and add the same UID there."
+            )
+    raise LabUserRFID.DoesNotExist
 
 
 def find_active_approved_reservation(

@@ -60,3 +60,6 @@ class LabUserRFIDCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = LabUserRFID
         fields = ["rfid_uid"]
+
+    def validate_rfid_uid(self, value: str) -> str:
+        return value.strip().upper()
