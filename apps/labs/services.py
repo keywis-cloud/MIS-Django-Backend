@@ -1,0 +1,95 @@
+"""Lab access and booking policy helpers."""
+from __future__ import annotations
+
+from datetime import datetime, time, timedelta
+
+from django.utils import timezone
+from rest_framework import serializers
+
+from apps.labs.models import Lab
+
+
+def user_can_manage_lab(user, lab: Lab) -> bool:
+    """Organisation admin or lab manager role for this lab."""
+    from apps.organisations.models import OrganisationUser
+
+    if OrganisationUser.objects.filter(
+        organisation=lab.organisation,
+        user=user,
+        is_admin=True,
+        deleted_at__isnull=True,
+    ).exists():
+        return True
+    return lab.lab_users.filter(
+        user=user,
+        deleted_at__isnull=True,
+        role__name__icontains="manager",
+    ).exists()
+
+
+def _local_dt(moment: datetime) -> datetime:
+    if timezone.is_naive(moment):
+        return timezone.make_aware(moment, timezone.get_current_timezone())
+    return timezone.localtime(moment)
+
+
+def validate_reservation_times(lab: Lab, booked_from: datetime, booked_till: datetime) -> None:
+    """
+    Enforce lab booking policy: enabled flag, same-day window, and ordering.
+    Raises serializers.ValidationError on violation.
+    """
+    if not lab.booking_enabled:
+        raise serializers.ValidationError(
+            "Bookings are currently disabled for this lab. Contact the lab manager."
+        )
+
+    if booked_from >= booked_till:
+        raise serializers.ValidationError("End time must be after start time.")
+
+    start = _local_dt(booked_from)
+    end = _local_dt(booked_till)
+
+    if start.date() != end.date():
+        raise serializers.ValidationError(
+            "Bookings must start and end on the same calendar day."
+        )
+
+    window_start: time = lab.booking_window_start
+    window_end: time = lab.booking_window_end
+    if window_start >= window_end:
+        raise serializers.ValidationError(
+            "Lab booking hours are misconfigured (start must be before end)."
+        )
+
+    if start.time() < window_start:
+        raise serializers.ValidationError(
+            f"Booking cannot start before {window_start.strftime('%H:%M')} "
+            f"(lab hours {window_start.strftime('%H:%M')}–{window_end.strftime('%H:%M')})."
+        )
+
+    if end.time() > window_end:
+        raise serializers.ValidationError(
+            f"Booking cannot end after {window_end.strftime('%H:%M')} "
+            f"(lab hours {window_start.strftime('%H:%M')}–{window_end.strftime('%H:%M')})."
+        )
+
+
+def iter_slot_times(
+    booking_date: str,
+    window_start: time,
+    window_end: time,
+    slot_minutes: int,
+) -> list[tuple[datetime, datetime]]:
+    """Generate [start, end) slot pairs for a calendar date within the lab window."""
+    if slot_minutes < 1:
+        slot_minutes = 60
+    day = datetime.strptime(booking_date, "%Y-%m-%d").date()
+    tz = timezone.get_current_timezone()
+    cursor = timezone.make_aware(datetime.combine(day, window_start), tz)
+    window_close = timezone.make_aware(datetime.combine(day, window_end), tz)
+    step = timedelta(minutes=slot_minutes)
+    slots: list[tuple[datetime, datetime]] = []
+    while cursor + step <= window_close:
+        slots.append((cursor, cursor + step))
+        cursor += step
+    return slots

@@ -17,6 +17,37 @@ class LabSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "organisation", "api_key", "created_at", "updated_at"]
 
 
+class LabBookingPolicySerializer(serializers.ModelSerializer):
+    """Booking policy fields — editable by lab managers and org admins."""
+
+    class Meta:
+        model = Lab
+        fields = [
+            "booking_enabled",
+            "slot_duration_minutes",
+            "no_show_grace_minutes",
+            "booking_window_start",
+            "booking_window_end",
+        ]
+
+    def validate(self, attrs):
+        start = attrs.get("booking_window_start")
+        end = attrs.get("booking_window_end")
+        if self.instance:
+            start = start if start is not None else self.instance.booking_window_start
+            end = end if end is not None else self.instance.booking_window_end
+        if start and end and start >= end:
+            raise serializers.ValidationError(
+                {"booking_window_end": "End time must be after start time."}
+            )
+        slot = attrs.get("slot_duration_minutes")
+        if slot is not None and slot < 1:
+            raise serializers.ValidationError(
+                {"slot_duration_minutes": "Slot duration must be at least 1 minute."}
+            )
+        return attrs
+
+
 class LabCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Lab
@@ -26,11 +57,6 @@ class LabCreateSerializer(serializers.ModelSerializer):
             "phone",
             "address",
             "image_url",
-            "booking_enabled",
-            "slot_duration_minutes",
-            "no_show_grace_minutes",
-            "booking_window_start",
-            "booking_window_end",
         ]
 
 

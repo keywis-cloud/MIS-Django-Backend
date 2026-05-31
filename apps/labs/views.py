@@ -14,11 +14,13 @@ from apps.labs.models import Lab, LabUser, LabUserRFID
 from apps.labs.serializers import (
     LabSerializer,
     LabCreateSerializer,
+    LabBookingPolicySerializer,
     LabUserSerializer,
     LabUserAddSerializer,
     LabUserRFIDSerializer,
     LabUserRFIDCreateSerializer,
 )
+from apps.labs.services import user_can_manage_lab
 from apps.organisations.models import OrganisationJoinRequest
 from apps.organisations.serializers import OrganisationJoinRequestSerializer
 
@@ -109,6 +111,59 @@ class LabDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def perform_destroy(self, instance):
         instance.soft_delete(deleted_by=self.request.user)
+
+
+@extend_schema(tags=["Labs"])
+class LabBookingPolicyView(APIView):
+    """
+    GET/PATCH lab booking policy (hours, slot length, on/off toggle).
+    Lab managers and organisation admins may update anytime.
+    """
+
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def _get_lab(self, request, org_id, lab_id):
+        lab = get_object_or_404(
+            Lab.objects.filter(organisation_id=org_id, deleted_at__isnull=True),
+            pk=lab_id,
+        )
+        from apps.organisations.models import OrganisationUser
+
+        is_admin = OrganisationUser.objects.filter(
+            organisation_id=org_id,
+            user=request.user,
+            is_admin=True,
+            deleted_at__isnull=True,
+        ).exists()
+        if not is_admin:
+            has_membership = lab.lab_users.filter(
+                user=request.user,
+                deleted_at__isnull=True,
+            ).exists()
+            if not has_membership:
+                self.permission_denied(
+                    request, message="You do not have access to this lab."
+                )
+        return lab
+
+    def get(self, request, org_id, lab_id):
+        lab = self._get_lab(request, org_id, lab_id)
+        return Response(LabBookingPolicySerializer(lab).data)
+
+    def patch(self, request, org_id, lab_id):
+        lab = self._get_lab(request, org_id, lab_id)
+        if not user_can_manage_lab(request.user, lab):
+            return Response(
+                {
+                    "error": True,
+                    "message": "Only lab managers or organisation admins can change booking policy.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = LabBookingPolicySerializer(lab, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(updated_by=request.user)
+        return Response(serializer.data)
 
 
 @extend_schema(tags=["Labs"])

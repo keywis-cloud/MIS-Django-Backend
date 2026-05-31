@@ -3,6 +3,7 @@ from apps.labs.views import (
     AvailableLabListView,
     LabListCreateView,
     LabDetailView,
+    LabBookingPolicyView,
     LabJoinRequestCreateView,
     LabUserListView,
     LabUserAddView,
@@ -21,6 +22,11 @@ urlpatterns = [
     # Lab CRUD (scoped to org)
     path("organisations/<int:org_id>/labs/", LabListCreateView.as_view(), name="lab-list-create"),
     path("organisations/<int:org_id>/labs/<int:lab_id>/", LabDetailView.as_view(), name="lab-detail"),
+    path(
+        "organisations/<int:org_id>/labs/<int:lab_id>/booking-policy/",
+        LabBookingPolicyView.as_view(),
+        name="lab-booking-policy",
+    ),
 
     # Lab membership
     path("organisations/<int:org_id>/labs/<int:lab_id>/members/", LabUserListView.as_view(), name="lab-members"),

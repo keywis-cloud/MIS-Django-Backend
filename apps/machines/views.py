@@ -106,20 +106,9 @@ class MachineDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 
 def _user_can_manage_lab_iot(user, lab) -> bool:
-    from apps.organisations.models import OrganisationUser
+    from apps.labs.services import user_can_manage_lab
 
-    if OrganisationUser.objects.filter(
-        organisation=lab.organisation,
-        user=user,
-        is_admin=True,
-        deleted_at__isnull=True,
-    ).exists():
-        return True
-    return lab.lab_users.filter(
-        user=user,
-        deleted_at__isnull=True,
-        role__name__icontains="manager",
-    ).exists()
+    return user_can_manage_lab(user, lab)
 
 
 @extend_schema(tags=["Machines"])

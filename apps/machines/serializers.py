@@ -92,8 +92,14 @@ class MachineReservationSerializer(serializers.ModelSerializer):
         start = attrs.get("booked_from") or getattr(self.instance, "booked_from", None)
         end = attrs.get("booked_till") or getattr(self.instance, "booked_till", None)
 
-        if machine and getattr(machine.lab, "booking_enabled", True) is False:
-            raise serializers.ValidationError("Bookings are currently disabled for this lab.")
+        if machine and start and end:
+            from apps.labs.services import validate_reservation_times
+
+            lab = machine.lab
+            try:
+                validate_reservation_times(lab, start, end)
+            except serializers.ValidationError as exc:
+                raise serializers.ValidationError(exc.detail) from exc
 
         overlap_qs = MachineReservation.objects.filter(
             machine=machine,
