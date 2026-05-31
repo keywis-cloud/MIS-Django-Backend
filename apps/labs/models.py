@@ -28,7 +28,7 @@ class Lab(AuditedModel):
         unique=True,
         default=uuid.uuid4,
         editable=False,
-        help_text="Used by IoT lab hardware for X-Lab-Key authentication.",
+        help_text="Internal lab identifier; hardware uses machine API keys only.",
     )
     image_url = models.TextField(null=True, blank=True)
     booking_enabled = models.BooleanField(default=True)

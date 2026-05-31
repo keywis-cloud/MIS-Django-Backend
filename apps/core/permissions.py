@@ -3,8 +3,8 @@ Base DRF permission classes.
   - IsAuthenticatedWithJWT: standard JWT auth check
   - HasLabPermission: checks a codename against the user's role in a lab
   - IsOrgAdmin: checks if the user is an admin of the organisation
-  - IsMachineAuthenticated: for IoT endpoints authenticated via X-API-Key (machine)
-  - IsLabAuthenticated: for IoT endpoints authenticated via X-Lab-Key header
+  - IsMachineAuthenticated: legacy header auth via X-API-Key (unused by ESP32 consume/status)
+  - IsLabAuthenticated: legacy lab header auth via X-Lab-Key (retired for hardware; machine IoT uses body/query key only)
 """
 from rest_framework.permissions import BasePermission
 from django.core.cache import cache

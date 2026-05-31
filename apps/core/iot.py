@@ -1,0 +1,255 @@
+"""
+IoT helpers for machine control boxes (ESP32).
+
+Authentication: **machine API key only** (UUID on each machine).
+Lab is derived from `Machine.lab` — no lab API key on hardware.
+
+Firmware contract:
+  POST /api/v1/machines/iot/consume/
+    Body: { "machine_api_key": "<uuid>", "user_rfid": "<card_uid>-<block8>" }
+    Response: { "error": false, "data": { "new_status": "...", "attendance_id": 123 } }
+
+  GET /api/v1/machines/iot/status/?machineApiKey=<uuid>
+    Response: { "error": false, "data": [{ "status": "ACTIVE" }] }
+
+Attendance is recorded automatically when a user unlocks (ACTIVE) or
+releases (OFF) a machine at that lab.
+"""
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from typing import Optional
+
+from django.core.cache import cache
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.response import Response
+
+from apps.attendance.models import AttendanceStatus, UserAttendance
+from apps.labs.models import Lab, LabUserRFID
+from apps.machines.models import (
+    Machine,
+    MachineLog,
+    MachineReservation,
+    MachineReservationStatus,
+    MachineStatus,
+)
+
+
+@dataclass
+class ParsedRfid:
+    card_uid: str
+    block_payload: str
+
+
+@dataclass
+class ConsumeResult:
+    new_status: str
+    reservation_id: Optional[int] = None
+    attendance_id: Optional[int] = None
+    attendance_action: Optional[str] = None  # "check_in" | "check_out"
+
+
+def parse_user_rfid(user_rfid: str) -> ParsedRfid:
+    parts = user_rfid.strip().split("-", 1)
+    card_uid = parts[0].upper()
+    block_payload = parts[1] if len(parts) > 1 else ""
+    return ParsedRfid(card_uid=card_uid, block_payload=block_payload)
+
+
+def iot_error(message: str, http_status: int = status.HTTP_400_BAD_REQUEST) -> Response:
+    return Response({"error": True, "data": message}, status=http_status)
+
+
+def iot_success(data, http_status: int = status.HTTP_200_OK) -> Response:
+    return Response({"error": False, "data": data}, status=http_status)
+
+
+def get_machine_by_api_key(machine_api_key: str) -> Machine:
+    """Resolve machine (and lab via machine.lab) from the only IoT credential."""
+    return Machine.objects.select_related("lab").get(
+        api_key=machine_api_key.strip(),
+        deleted_at__isnull=True,
+    )
+
+
+def resolve_rfid_card(lab: Lab, card_uid: str) -> LabUserRFID:
+    return LabUserRFID.objects.select_related("lab_user__user").get(
+        rfid_uid=card_uid,
+        deleted_at__isnull=True,
+        lab_user__lab=lab,
+        lab_user__deleted_at__isnull=True,
+    )
+
+
+def find_active_approved_reservation(
+    machine: Machine,
+    user,
+    *,
+    moment=None,
+) -> Optional[MachineReservation]:
+    moment = moment or timezone.now()
+    return (
+        MachineReservation.objects.filter(
+            machine=machine,
+            status=MachineReservationStatus.APPROVED,
+            booked_from__lte=moment,
+            booked_till__gte=moment,
+            deleted_at__isnull=True,
+            project__project_users__user=user,
+            project__project_users__deleted_at__isnull=True,
+        )
+        .select_related("project")
+        .order_by("booked_from")
+        .first()
+    )
+
+
+def auto_check_in(lab: Lab, rfid: LabUserRFID, machine: Machine) -> UserAttendance:
+    """Open lab attendance when user starts a machine session."""
+    user = rfid.lab_user.user
+    existing = (
+        UserAttendance.objects.filter(
+            lab=lab,
+            user=user,
+            check_out_at__isnull=True,
+            deleted_at__isnull=True,
+        )
+        .order_by("-check_in_at")
+        .first()
+    )
+    if existing:
+        return existing
+
+    now = timezone.now()
+    return UserAttendance.objects.create(
+        lab=lab,
+        user=user,
+        lab_user=rfid.lab_user,
+        check_in_at=now,
+        status=AttendanceStatus.APPROVED,
+        approved_at=now,
+        notes=f"Auto check-in via machine {machine.name} ({machine.pk})",
+        created_by=user,
+    )
+
+
+def auto_check_out(lab: Lab, user) -> Optional[UserAttendance]:
+    """Close open lab attendance when user releases the machine."""
+    attendance = (
+        UserAttendance.objects.filter(
+            lab=lab,
+            user=user,
+            check_out_at__isnull=True,
+            deleted_at__isnull=True,
+        )
+        .order_by("-check_in_at")
+        .first()
+    )
+    if not attendance:
+        return None
+    attendance.check_out_at = timezone.now()
+    attendance.save(update_fields=["check_out_at"])
+    return attendance
+
+
+def toggle_machine_for_rfid(
+    machine: Machine,
+    rfid: LabUserRFID,
+    *,
+    require_booking: bool,
+) -> ConsumeResult:
+    lab = machine.lab
+    user = rfid.lab_user.user
+
+    if machine.status in (
+        MachineStatus.UNDER_MAINTENANCE,
+        MachineStatus.RETIRED,
+        MachineStatus.FAULTY,
+    ):
+        raise ValueError(f"Machine is {machine.status} and cannot be used.")
+
+    old_status = machine.status
+    reservation = None
+    attendance_id = None
+    attendance_action = None
+
+    if old_status in (MachineStatus.OFF,):
+        if require_booking:
+            reservation = find_active_approved_reservation(machine, user)
+            if not reservation:
+                raise ValueError("No approved booking for this machine at this time.")
+        new_status = MachineStatus.ACTIVE
+    elif old_status == MachineStatus.ACTIVE:
+        new_status = MachineStatus.OFF
+    elif old_status == MachineStatus.OCCUPIED:
+        new_status = MachineStatus.ACTIVE
+    else:
+        new_status = MachineStatus.ACTIVE
+
+    log_reference = f"rfid:{rfid.rfid_uid}"
+    if reservation:
+        log_reference = f"reservation:{reservation.pk}"
+
+    MachineLog.objects.create(
+        machine=machine,
+        machine_reservation=reservation,
+        previous_status=old_status,
+        new_status=new_status,
+        notes=f"RFID {rfid.rfid_uid}",
+        reference=log_reference,
+        created_by=user,
+    )
+
+    machine.status = new_status
+    machine.save(update_fields=["status", "updated_at"])
+
+    if reservation:
+        update_fields = []
+        if new_status == MachineStatus.ACTIVE and not reservation.checked_in_at:
+            reservation.checked_in_at = timezone.now()
+            update_fields.append("checked_in_at")
+        if new_status == MachineStatus.OFF and not reservation.checked_out_at:
+            reservation.checked_out_at = timezone.now()
+            update_fields.append("checked_out_at")
+        if update_fields:
+            reservation.save(update_fields=update_fields)
+
+    # Attendance follows machine session at this lab (derived from machine API key).
+    if new_status == MachineStatus.ACTIVE and old_status in (MachineStatus.OFF, MachineStatus.OCCUPIED):
+        record = auto_check_in(lab, rfid, machine)
+        attendance_id = record.pk
+        attendance_action = "check_in"
+    elif new_status == MachineStatus.OFF and old_status == MachineStatus.ACTIVE:
+        record = auto_check_out(lab, user)
+        if record:
+            attendance_id = record.pk
+            attendance_action = "check_out"
+
+    return ConsumeResult(
+        new_status=new_status,
+        reservation_id=reservation.pk if reservation else None,
+        attendance_id=attendance_id,
+        attendance_action=attendance_action,
+    )
+
+
+def regenerate_machine_api_key(machine: Machine) -> str:
+    old_key = machine.api_key
+    machine.api_key = str(uuid.uuid4())
+    machine.save(update_fields=["api_key", "updated_at"])
+    cache.delete(f"machine_api_key:{old_key}")
+    cache.delete(f"machine_api_key:{machine.api_key}")
+    return machine.api_key
+
+
+def build_firmware_config(*, api_base_url: str, machine: Machine) -> dict:
+    """ESP32 setup values — machine key only; lab is resolved server-side."""
+    base = api_base_url if api_base_url.endswith("/") else f"{api_base_url}/"
+    return {
+        "apiUrl": base,
+        "consumeMachine": "machines/iot/consume/",
+        "machineStatus": "machines/iot/status/",
+        "machineApiKey": machine.api_key,
+    }

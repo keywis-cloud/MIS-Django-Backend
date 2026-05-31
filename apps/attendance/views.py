@@ -1,7 +1,7 @@
 """
 Attendance views.
-  - IoT RFID check-in / check-out: authenticated via X-Lab-Key header
-  - Dashboard attendance list + approval: authenticated via JWT
+  - Lab attendance is auto-recorded via POST /api/v1/machines/iot/consume/ (machine API key).
+  - Dashboard list/approve/regularize: JWT auth.
 """
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
@@ -10,16 +10,19 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema
 
-from apps.core.permissions import IsAuthenticatedWithJWT, IsLabAuthenticated
+from apps.core.permissions import IsAuthenticatedWithJWT
 from apps.attendance.models import UserAttendance, AttendanceStatus
 from apps.attendance.serializers import (
     UserAttendanceSerializer,
-    CheckInSerializer,
-    CheckOutSerializer,
     AttendanceApproveSerializer,
     AttendanceRegularizeSerializer,
 )
-from apps.labs.models import LabUserRFID
+
+_DEPRECATED_IOT_ATTENDANCE = (
+    "Standalone attendance IoT endpoints are retired. "
+    "Use POST /api/v1/machines/iot/consume/ with machine_api_key and user_rfid; "
+    "attendance for the machine's lab is recorded automatically when the user unlocks the machine."
+)
 
 
 @extend_schema(tags=["Attendance"])
@@ -30,7 +33,6 @@ class AttendanceListView(generics.ListAPIView):
 
     def get_queryset(self):
         qs = UserAttendance.objects.filter(lab_id=self.kwargs["lab_id"])
-        # Filter by date range if provided
         date_from = self.request.query_params.get("from")
         date_to = self.request.query_params.get("to")
         if date_from:
@@ -40,106 +42,37 @@ class AttendanceListView(generics.ListAPIView):
         return qs.select_related("user", "lab_user")
 
 
-@extend_schema(tags=["Attendance - IoT"])
+@extend_schema(
+    tags=["Attendance - IoT"],
+    deprecated=True,
+    description=_DEPRECATED_IOT_ATTENDANCE,
+)
 class RFIDCheckInView(APIView):
-    """
-    IoT RFID check-in endpoint.
-    Authenticated via X-Lab-Key header (lab API key).
-    The RFID terminal sends rfid_uid; we resolve it to a lab user.
-    """
-    permission_classes = [IsLabAuthenticated]
+    """Deprecated — attendance is recorded through machine IoT consume."""
+
+    permission_classes = []
 
     def post(self, request):
-        serializer = CheckInSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        rfid_uid = serializer.validated_data["rfid_uid"].strip().upper()
-
-        lab = request.lab  # Set by IsLabAuthenticated
-
-        try:
-            rfid = LabUserRFID.objects.select_related("lab_user__user").get(
-                rfid_uid=rfid_uid,
-                deleted_at__isnull=True,
-                lab_user__lab=lab,
-                lab_user__deleted_at__isnull=True,
-            )
-        except LabUserRFID.DoesNotExist:
-            return Response(
-                {"error": True, "message": "RFID card not registered in this lab."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        lab_user = rfid.lab_user
-        attendance = UserAttendance.objects.create(
-            lab=lab,
-            user=lab_user.user,
-            lab_user=lab_user,
-            check_in_at=timezone.now(),
-        )
         return Response(
-            {
-                "error": False,
-                "message": f"Check-in recorded for {lab_user.user.get_full_name()}.",
-                "data": UserAttendanceSerializer(attendance).data,
-            },
-            status=status.HTTP_201_CREATED,
+            {"error": True, "message": _DEPRECATED_IOT_ATTENDANCE},
+            status=status.HTTP_410_GONE,
         )
 
 
-@extend_schema(tags=["Attendance - IoT"])
+@extend_schema(
+    tags=["Attendance - IoT"],
+    deprecated=True,
+    description=_DEPRECATED_IOT_ATTENDANCE,
+)
 class RFIDCheckOutView(APIView):
-    """
-    IoT RFID check-out endpoint.
-    Finds the most recent open check-in for this RFID and closes it.
-    """
-    permission_classes = [IsLabAuthenticated]
+    """Deprecated — check-out happens when the user releases the machine via IoT consume."""
+
+    permission_classes = []
 
     def post(self, request):
-        serializer = CheckOutSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        rfid_uid = serializer.validated_data["rfid_uid"].strip().upper()
-
-        lab = request.lab
-
-        try:
-            rfid = LabUserRFID.objects.select_related("lab_user__user").get(
-                rfid_uid=rfid_uid,
-                deleted_at__isnull=True,
-                lab_user__lab=lab,
-                lab_user__deleted_at__isnull=True,
-            )
-        except LabUserRFID.DoesNotExist:
-            return Response(
-                {"error": True, "message": "RFID card not registered in this lab."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        # Find open attendance (most recent without check_out_at)
-        attendance = (
-            UserAttendance.objects.filter(
-                lab=lab,
-                user=rfid.lab_user.user,
-                check_out_at__isnull=True,
-                deleted_at__isnull=True,
-            )
-            .order_by("-check_in_at")
-            .first()
-        )
-
-        if not attendance:
-            return Response(
-                {"error": True, "message": "No open check-in found for this user."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        attendance.check_out_at = timezone.now()
-        attendance.save(update_fields=["check_out_at"])
         return Response(
-            {
-                "error": False,
-                "message": f"Check-out recorded for {rfid.lab_user.user.get_full_name()}.",
-                "data": UserAttendanceSerializer(attendance).data,
-            }
+            {"error": True, "message": _DEPRECATED_IOT_ATTENDANCE},
+            status=status.HTTP_410_GONE,
         )
 
 
@@ -149,10 +82,9 @@ class AttendanceApproveView(APIView):
     permission_classes = [IsAuthenticatedWithJWT]
 
     def patch(self, request, lab_id, pk):
-        attendance = get_object_or_404(UserAttendance, pk=pk, lab_id=lab_id)
         serializer = AttendanceApproveSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-
+        attendance = get_object_or_404(UserAttendance, pk=pk, lab_id=lab_id)
         action = serializer.validated_data["action"]
         notes = serializer.validated_data.get("notes", "")
 
@@ -167,13 +99,15 @@ class AttendanceApproveView(APIView):
             attendance.notes = notes
 
         attendance.updated_by = request.user
-        attendance.save(update_fields=["status", "approved_by", "approved_at", "notes", "updated_by"])
+        attendance.save(
+            update_fields=["status", "approved_by", "approved_at", "notes", "updated_by"]
+        )
         return Response({"error": False, "message": f"Attendance {action}d."})
 
 
 @extend_schema(tags=["Attendance"])
 class MyAttendanceListCreateView(APIView):
-    """Previous MIS self-service attendance: list and submit missing attendance."""
+    """Self-service attendance: list and submit missing attendance."""
 
     permission_classes = [IsAuthenticatedWithJWT]
 
@@ -192,7 +126,10 @@ class MyAttendanceListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         lab_id = request.data.get("lab_id")
         if not lab_id:
-            return Response({"error": True, "message": "lab_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(
+                {"error": True, "message": "lab_id is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         attendance = UserAttendance.objects.create(
             lab_id=lab_id,
             user=request.user,
@@ -202,7 +139,10 @@ class MyAttendanceListCreateView(APIView):
             status=AttendanceStatus.PENDING,
             created_by=request.user,
         )
-        return Response(UserAttendanceSerializer(attendance).data, status=status.HTTP_201_CREATED)
+        return Response(
+            UserAttendanceSerializer(attendance).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 @extend_schema(tags=["Attendance"])
@@ -218,5 +158,14 @@ class MyAttendanceRegularizeView(APIView):
                 setattr(attendance, field, serializer.validated_data[field])
         attendance.status = AttendanceStatus.PENDING
         attendance.updated_by = request.user
-        attendance.save(update_fields=["check_in_at", "check_out_at", "notes", "status", "updated_by", "updated_at"])
+        attendance.save(
+            update_fields=[
+                "check_in_at",
+                "check_out_at",
+                "notes",
+                "status",
+                "updated_by",
+                "updated_at",
+            ]
+        )
         return Response(UserAttendanceSerializer(attendance).data)

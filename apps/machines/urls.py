@@ -13,6 +13,7 @@ from apps.machines.views import (
     UserMachineReservationListView,
     MachineConsumeView,
     MachineStatusIoTView,
+    MachineIoTFirmwareConfigView,
     MachineAttributeUpdateView,
 )
 
@@ -23,6 +24,11 @@ urlpatterns = [
     path("labs/<int:lab_id>/", MachineListCreateView.as_view(), name="machine-list-create"),
     path("labs/<int:lab_id>/<int:machine_id>/", MachineDetailView.as_view(), name="machine-detail"),
     path("labs/<int:lab_id>/<int:machine_id>/api-key/", MachineApiKeyView.as_view(), name="machine-api-key"),
+    path(
+        "labs/<int:lab_id>/<int:machine_id>/iot-config/",
+        MachineIoTFirmwareConfigView.as_view(),
+        name="machine-iot-config",
+    ),
     path("labs/<int:lab_id>/<int:machine_id>/status/", MachineStatusView.as_view(), name="machine-status-update"),
     path("labs/<int:lab_id>/<int:machine_id>/logs/", MachineLogListView.as_view(), name="machine-logs"),
     path("labs/<int:lab_id>/<int:machine_id>/attributes/", MachineAttributeUpdateView.as_view(), name="machine-attributes-update"),
@@ -33,10 +39,9 @@ urlpatterns = [
     path("reservations/<int:pk>/action/", MachineReservationActionView.as_view(), name="machine-reservation-action"),
     path("reservations/<int:pk>/consume/", MachineReservationConsumeDashboardView.as_view(), name="machine-reservation-consume"),
 
-    # IoT endpoints (X-Lab-Key auth)
-    # Matches firmware:
-    #   POST consumeMachine endpoint: http.begin(apiUrl + consumeMachine)
-    #   GET  machineStatus endpoint:  url += "?machineApiKey=" + machineApiKey
+    # IoT endpoints (machine API key only — no lab API key on hardware)
+    #   POST .../iot/consume/  body: machine_api_key, user_rfid
+    #   GET  .../iot/status/?machineApiKey=<uuid>
     path("iot/consume/", MachineConsumeView.as_view(), name="iot-consume"),
     path("iot/status/", MachineStatusIoTView.as_view(), name="iot-status"),
 ]

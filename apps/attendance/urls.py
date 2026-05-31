@@ -17,7 +17,7 @@ urlpatterns = [
     path("me/", MyAttendanceListCreateView.as_view(), name="my-attendance"),
     path("me/<int:pk>/", MyAttendanceRegularizeView.as_view(), name="my-attendance-regularize"),
 
-    # IoT endpoints (X-Lab-Key auth)
+    # Deprecated — use machines/iot/consume/ instead
     path("iot/checkin/", RFIDCheckInView.as_view(), name="iot-checkin"),
     path("iot/checkout/", RFIDCheckOutView.as_view(), name="iot-checkout"),
 ]

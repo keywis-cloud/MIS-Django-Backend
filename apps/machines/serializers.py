@@ -135,7 +135,7 @@ class MachineReservationConsumeDashboardSerializer(serializers.Serializer):
 
 class MachineConsumeSerializer(serializers.Serializer):
     """
-    POST body for the /iot/machines/consume/ endpoint.
+    POST body for /api/v1/machines/iot/consume/ (machine API key only).
     Sent by the RFID box after a card scan.
     Matches firmware: json["machine_api_key"] + json["user_rfid"]
     """

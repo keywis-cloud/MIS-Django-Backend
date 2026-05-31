@@ -2,15 +2,10 @@
 Machine views.
 Two endpoint families:
   1. Dashboard (JWT auth) — CRUD, status management, logs, reservations
-  2. IoT / Machine (Lab API Key auth) — consume + status check
-     These match the RFID box firmware API contract:
+  2. IoT / Machine — consume + status (machine API key only; lab from Machine.lab)
        POST /api/v1/machines/iot/consume/
          Body: {machine_api_key, user_rfid}
-         Response: {data: {new_status: "ACTIVE"|"OFF"|...}, error: bool}
-
        GET /api/v1/machines/iot/status/?machineApiKey=<key>
-         Header: X-Lab-Key: <lab_api_key>
-         Response: {data: [{status: "ACTIVE"}], error: bool}
 """
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -20,7 +15,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiTypes
 
-from apps.core.permissions import IsAuthenticatedWithJWT, IsLabAuthenticated
+from apps.core import iot as iot_service
+from rest_framework.permissions import AllowAny
+
+from apps.core.permissions import IsAuthenticatedWithJWT
+from apps.labs.models import LabUserRFID
 from apps.machines.models import (
     Machine,
     MachineAttribute,
@@ -106,18 +105,55 @@ class MachineDetailView(generics.RetrieveUpdateDestroyAPIView):
         instance.soft_delete(deleted_by=self.request.user)
 
 
+def _user_can_manage_lab_iot(user, lab) -> bool:
+    from apps.organisations.models import OrganisationUser
+
+    if OrganisationUser.objects.filter(
+        organisation=lab.organisation,
+        user=user,
+        is_admin=True,
+        deleted_at__isnull=True,
+    ).exists():
+        return True
+    return lab.lab_users.filter(
+        user=user,
+        deleted_at__isnull=True,
+        role__name__icontains="manager",
+    ).exists()
+
+
 @extend_schema(tags=["Machines"])
 class MachineApiKeyView(APIView):
-    """Return the IoT API key (UUID) for a machine."""
+    """Return or regenerate the IoT API key (UUID) for a machine."""
     permission_classes = [IsAuthenticatedWithJWT]
 
-    def get(self, request, lab_id, machine_id):
-        machine = get_object_or_404(
-            Machine,
+    def _get_machine(self, lab_id, machine_id):
+        return get_object_or_404(
+            Machine.objects.select_related("lab", "lab__organisation"),
             pk=machine_id,
             lab_id=lab_id,
             deleted_at__isnull=True,
         )
+
+    def get(self, request, lab_id, machine_id):
+        machine = self._get_machine(lab_id, machine_id)
+        if not _user_can_manage_lab_iot(request.user, machine.lab):
+            return Response(
+                {"error": True, "message": "Only lab managers or org admins can view IoT keys."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return Response(MachineApiKeySerializer(machine).data)
+
+    def post(self, request, lab_id, machine_id):
+        """Regenerate machine API key (invalidates old ESP32 machineApiKey setting)."""
+        machine = self._get_machine(lab_id, machine_id)
+        if not _user_can_manage_lab_iot(request.user, machine.lab):
+            return Response(
+                {"error": True, "message": "Only lab managers or org admins can regenerate IoT keys."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        iot_service.regenerate_machine_api_key(machine)
+        machine.refresh_from_db()
         return Response(MachineApiKeySerializer(machine).data)
 
 
@@ -399,7 +435,7 @@ class MachineReservationConsumeDashboardView(APIView):
     description="""
     IoT RFID card scan → machine consume endpoint.
 
-    **Authentication**: X-Lab-Key header (lab API key).
+    **Authentication**: `machine_api_key` in body (no lab API key).
 
     **Request body** (matches firmware):
     ```json
@@ -431,92 +467,53 @@ class MachineReservationConsumeDashboardView(APIView):
 )
 class MachineConsumeView(APIView):
     """
-    IoT endpoint: RFID card scan consumes (activates/releases) a machine.
-    Authenticated via X-Lab-Key header.
+    IoT endpoint: RFID card scan unlocks/releases a machine.
+    Lab is derived from the machine. Attendance is auto-recorded for that lab.
     """
-    permission_classes = [IsLabAuthenticated]
+    permission_classes = [AllowAny]
 
     def post(self, request):
         serializer = MachineConsumeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        machine_api_key = serializer.validated_data["machine_api_key"].strip()
-        user_rfid = serializer.validated_data["user_rfid"].strip()
+        machine_api_key = serializer.validated_data["machine_api_key"]
+        user_rfid = serializer.validated_data["user_rfid"]
 
-        # 1. Resolve machine
         try:
-            machine = Machine.objects.select_related("lab").get(api_key=machine_api_key)
+            machine = iot_service.get_machine_by_api_key(machine_api_key)
         except Machine.DoesNotExist:
-            return Response(
-                {"error": True, "data": "Machine not found or invalid API key."},
-                status=status.HTTP_404_NOT_FOUND,
+            return iot_service.iot_error(
+                "Machine not found or invalid API key.",
+                status.HTTP_404_NOT_FOUND,
             )
 
-        # 2. Verify machine belongs to the authenticated lab
-        if machine.lab_id != request.lab.pk:
-            return Response(
-                {"error": True, "data": "Machine does not belong to this lab."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        # 3. Parse user_rfid (format: "<card_uid>-<block8_data>")
-        parts = user_rfid.split("-", 1)
-        card_uid = parts[0].upper()
-
-        # 4. Resolve RFID card → lab user
+        lab = machine.lab
+        parsed = iot_service.parse_user_rfid(user_rfid)
         try:
-            rfid = LabUserRFID.objects.select_related("lab_user__user").get(
-                rfid_uid=card_uid,
-                deleted_at__isnull=True,
-                lab_user__lab=machine.lab,
-                lab_user__deleted_at__isnull=True,
-            )
+            rfid = iot_service.resolve_rfid_card(lab, parsed.card_uid)
         except LabUserRFID.DoesNotExist:
-            return Response(
-                {"error": True, "data": "RFID card not registered in this lab."},
-                status=status.HTTP_404_NOT_FOUND,
+            return iot_service.iot_error(
+                "RFID card not registered in this lab.",
+                status.HTTP_404_NOT_FOUND,
             )
 
-        # 5. Machine must be accessible (ACTIVE or OCCUPIED to toggle)
-        if machine.status in (MachineStatus.UNDER_MAINTENANCE, MachineStatus.RETIRED, MachineStatus.FAULTY):
-            return Response(
-                {
-                    "error": True,
-                    "data": f"Machine is {machine.status} and cannot be used.",
-                },
-                status=status.HTTP_403_FORBIDDEN,
+        try:
+            result = iot_service.toggle_machine_for_rfid(
+                machine,
+                rfid,
+                require_booking=lab.booking_enabled,
             )
+        except ValueError as exc:
+            return iot_service.iot_error(str(exc), status.HTTP_403_FORBIDDEN)
 
-        # 6. Toggle status
-        old_status = machine.status
-        if old_status in (MachineStatus.OFF,):
-            new_status = MachineStatus.ACTIVE
-        elif old_status == MachineStatus.ACTIVE:
-            new_status = MachineStatus.OFF
-        elif old_status == MachineStatus.OCCUPIED:
-            new_status = MachineStatus.ACTIVE
-        else:
-            new_status = MachineStatus.ACTIVE
-
-        # 7. Log the change
-        MachineLog.objects.create(
-            machine=machine,
-            previous_status=old_status,
-            new_status=new_status,
-            notes=f"Triggered by RFID card {card_uid}",
-            created_by=rfid.lab_user.user,
-        )
-
-        # 8. Update machine
-        machine.status = new_status
-        machine.save(update_fields=["status", "updated_at"])
-
-        return Response(
-            {
-                "error": False,
-                "data": {"new_status": new_status},
-            }
-        )
+        payload = {"new_status": result.new_status}
+        if result.reservation_id:
+            payload["reservation_id"] = result.reservation_id
+        if result.attendance_id:
+            payload["attendance_id"] = result.attendance_id
+        if result.attendance_action:
+            payload["attendance_action"] = result.attendance_action
+        return iot_service.iot_success(payload)
 
 
 @extend_schema(
@@ -532,7 +529,7 @@ class MachineConsumeView(APIView):
     ],
     description="""
     IoT polling endpoint for machine status.
-    **Authentication**: X-Lab-Key header.
+    **Authentication**: `machineApiKey` query param (machine API key only).
     **Response** (firmware reads `resJson["data"][0]["status"]`):
     ```json
     {
@@ -547,28 +544,50 @@ class MachineStatusIoTView(APIView):
     IoT endpoint: poll current machine status.
     Called every ~60 seconds by the RFID box firmware.
     """
-    permission_classes = [IsLabAuthenticated]
+    permission_classes = [AllowAny]
 
     def get(self, request):
         machine_api_key = request.query_params.get("machineApiKey", "").strip()
         if not machine_api_key:
-            return Response(
-                {"error": True, "data": "machineApiKey query parameter is required."},
-                status=status.HTTP_400_BAD_REQUEST,
+            return iot_service.iot_error(
+                "machineApiKey query parameter is required.",
+                status.HTTP_400_BAD_REQUEST,
             )
 
         try:
-            machine = Machine.objects.get(api_key=machine_api_key, lab=request.lab)
+            machine = iot_service.get_machine_by_api_key(machine_api_key)
         except Machine.DoesNotExist:
-            return Response(
-                {"error": True, "data": "Machine not found."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
+            return iot_service.iot_error("Machine not found.", status.HTTP_404_NOT_FOUND)
 
+        return iot_service.iot_success([{"status": machine.status}])
+
+
+@extend_schema(tags=["Machines - IoT"])
+class MachineIoTFirmwareConfigView(APIView):
+    """Return ESP32 configuration for a machine (JWT; managers/admins only)."""
+
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def get(self, request, lab_id, machine_id):
+        machine = get_object_or_404(
+            Machine.objects.select_related("lab"),
+            pk=machine_id,
+            lab_id=lab_id,
+            deleted_at__isnull=True,
+        )
+        if not _user_can_manage_lab_iot(request.user, machine.lab):
+            return Response(
+                {"error": True, "message": "Only lab managers or org admins can view IoT config."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        base = request.build_absolute_uri("/api/v1/")
         return Response(
             {
                 "error": False,
-                "data": [{"status": machine.status}],
+                "data": iot_service.build_firmware_config(
+                    api_base_url=base,
+                    machine=machine,
+                ),
             }
         )
 
