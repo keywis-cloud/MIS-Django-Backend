@@ -9,13 +9,27 @@ from apps.users.serializers import UserSerializer
 
 
 class OrganisationSerializer(serializers.ModelSerializer):
+    is_admin = serializers.SerializerMethodField()
+
     class Meta:
         model = Organisation
         fields = [
             "id", "name", "slug", "description", "phone", "website",
-            "address", "is_active", "logo_url", "created_at", "updated_at",
+            "address", "is_active", "logo_url", "is_admin",
+            "created_at", "updated_at",
         ]
-        read_only_fields = ["id", "slug", "created_at", "updated_at"]
+        read_only_fields = ["id", "slug", "is_admin", "created_at", "updated_at"]
+
+    def get_is_admin(self, obj) -> bool:
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return False
+        return OrganisationUser.objects.filter(
+            organisation=obj,
+            user=request.user,
+            is_admin=True,
+            deleted_at__isnull=True,
+        ).exists()
 
 
 class OrganisationCreateSerializer(serializers.ModelSerializer):
