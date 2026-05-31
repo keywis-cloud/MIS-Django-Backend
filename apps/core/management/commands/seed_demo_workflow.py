@@ -1,7 +1,9 @@
+import os
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.core.management.base import BaseCommand
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from apps.attendance.models import AttendanceStatus, UserAttendance
@@ -76,6 +78,16 @@ class Command(BaseCommand):
     help = "Seed local demo users and workflow data for premium frontend testing."
 
     def handle(self, *args, **options):
+        if not settings.DEBUG and os.environ.get("ALLOW_DEMO_SEED", "").lower() not in (
+            "1",
+            "true",
+            "yes",
+        ):
+            raise CommandError(
+                "seed_demo_workflow is disabled in production. "
+                "Use ALLOW_DEMO_SEED=true only on a private staging environment."
+            )
+
         users = self.seed_users()
         org = self.seed_organisation(users)
         roles = self.seed_roles(org, users["platform.admin@technoventor.com"])
@@ -98,10 +110,12 @@ class Command(BaseCommand):
         self.seed_billing(org, users["org.admin@technoventor.com"])
         self.seed_join_request(org, lab, users["join.request@technoventor.com"])
 
-        self.stdout.write(self.style.SUCCESS("Demo workflow data is ready."))
-        self.stdout.write(f"Shared password: {DEMO_PASSWORD}")
-        for demo_user in DEMO_USERS:
-            self.stdout.write(f"{demo_user['email']} / {DEMO_PASSWORD}")
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Demo workflow data is ready ({len(DEMO_USERS)} users). "
+                "Credentials are documented in backend/DEMO_ACCOUNTS.md (local use only)."
+            )
+        )
 
     def seed_users(self):
         users = {}

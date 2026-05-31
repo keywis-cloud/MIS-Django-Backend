@@ -377,7 +377,7 @@ def run():
         )
 
     print("Demo frontend users created/updated.")
-    print(f"Shared password: {PASSWORD}")
+    print("See backend/DEMO_ACCOUNTS.md for local demo credentials (not printed here).")
     for account in ACCOUNTS:
         print(f"{account['email']} | {account.get('role') or 'External join requester'}")
     print(f"Organisation: {org.name} (id={org.id}, slug={org.slug})")
