@@ -10,15 +10,29 @@ from django.db import migrations, models
 
 
 def backfill_setup_codes(apps, schema_editor):
-    Machine = apps.get_model("machines", "Machine")
-    for machine in Machine.objects.all():
-        if machine.setup_code:
-            continue
-        for _ in range(32):
-            code = secrets.token_hex(4).upper()
-            if not Machine.objects.filter(setup_code=code).exists():
-                machine.setup_code = code
-                machine.save(update_fields=["setup_code"])
+    """Raw SQL — historical Machine has no setup_code until state_operations run."""
+    with schema_editor.connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT id FROM machines
+            WHERE setup_code IS NULL OR setup_code = ''
+            """
+        )
+        machine_ids = [row[0] for row in cursor.fetchall()]
+
+        for machine_id in machine_ids:
+            for _ in range(32):
+                code = secrets.token_hex(4).upper()
+                cursor.execute(
+                    "SELECT 1 FROM machines WHERE setup_code = %s LIMIT 1",
+                    [code],
+                )
+                if cursor.fetchone():
+                    continue
+                cursor.execute(
+                    "UPDATE machines SET setup_code = %s WHERE id = %s",
+                    [code, machine_id],
+                )
                 break
 
 
@@ -100,7 +114,8 @@ def apply_sqlite_columns(apps, schema_editor):
 
 def apply_sqlite_unique(apps, schema_editor):
     Machine = apps.get_model("machines", "Machine")
-    old_field = Machine._meta.get_field("setup_code")
+    old_field = models.CharField(max_length=12, blank=True, null=True)
+    old_field.set_attributes_from_name("setup_code")
     new_field = models.CharField(
         max_length=12,
         blank=True,
