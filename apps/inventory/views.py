@@ -12,12 +12,24 @@ from apps.core.permissions import (
     IsAuthenticatedWithJWT,
 )
 from apps.labs.models import Lab
-from apps.inventory.models import CartItem, ItemCategory, ItemUnit, InventoryItem, InventoryMovement, InventoryMovementType
+from apps.inventory.models import (
+    CartItem,
+    ItemCategory,
+    ItemUnit,
+    ItemUnitConversion,
+    InventoryItem,
+    InventoryMovement,
+    InventoryMovementType,
+)
+from apps.inventory.booking_availability import available_quantity_for_booking
 from apps.inventory.notifications import maybe_notify_threshold_crossed
 from apps.inventory.serializers import (
     CartCheckoutSerializer, CartItemSerializer, CartPayloadSerializer,
     ItemCategorySerializer, ItemCategoryCreateSerializer,
-    ItemUnitSerializer, ItemUnitCreateSerializer,
+    ItemUnitSerializer,
+    ItemUnitCreateSerializer,
+    ItemUnitConversionSerializer,
+    ItemUnitConversionCreateSerializer,
     InventoryItemSerializer, InventoryItemCreateSerializer,
     InventoryMovementSerializer, StockAdjustSerializer,
 )
@@ -95,6 +107,55 @@ class UnitDetailView(LabInventoryPermissionMixin, generics.RetrieveUpdateDestroy
         instance.soft_delete(deleted_by=self.request.user)
 
 
+@extend_schema(tags=["Inventory - Unit conversions"])
+class UnitConversionListCreateView(LabInventoryPermissionMixin, generics.ListCreateAPIView):
+    """Define factors between units (e.g. g → kg with factor 0.001)."""
+
+    def get_serializer_class(self):
+        return (
+            ItemUnitConversionCreateSerializer
+            if self.request.method == "POST"
+            else ItemUnitConversionSerializer
+        )
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["lab"] = get_lab(self.kwargs["lab_id"])
+        return context
+
+    def get_queryset(self):
+        return ItemUnitConversion.objects.filter(
+            lab_id=self.kwargs["lab_id"],
+            deleted_at__isnull=True,
+        ).select_related("from_unit", "to_unit")
+
+    def perform_create(self, serializer):
+        serializer.save(lab=get_lab(self.kwargs["lab_id"]), created_by=self.request.user)
+
+
+@extend_schema(tags=["Inventory - Unit conversions"])
+class UnitConversionDetailView(LabInventoryPermissionMixin, generics.RetrieveUpdateDestroyAPIView):
+
+    def get_serializer_class(self):
+        return (
+            ItemUnitConversionCreateSerializer
+            if self.request.method in ("PUT", "PATCH")
+            else ItemUnitConversionSerializer
+        )
+
+    def get_queryset(self):
+        return ItemUnitConversion.objects.filter(
+            lab_id=self.kwargs["lab_id"],
+            deleted_at__isnull=True,
+        ).select_related("from_unit", "to_unit")
+
+    def get_object(self):
+        return get_object_or_404(self.get_queryset(), pk=self.kwargs["pk"])
+
+    def perform_destroy(self, instance):
+        instance.soft_delete(deleted_by=self.request.user)
+
+
 @extend_schema(tags=["Inventory - Items"])
 class InventoryItemListCreateView(LabInventoryPermissionMixin, generics.ListCreateAPIView):
 
@@ -102,11 +163,7 @@ class InventoryItemListCreateView(LabInventoryPermissionMixin, generics.ListCrea
         return InventoryItemCreateSerializer if self.request.method == "POST" else InventoryItemSerializer
 
     def get_queryset(self):
-        qs = (
-            InventoryItem.objects.filter(lab_id=self.kwargs["lab_id"])
-            .select_related("unit")
-            .prefetch_related("attributes")
-        )
+        qs = InventoryItem.objects.filter(lab_id=self.kwargs["lab_id"]).prefetch_related("attributes")
         # Optional filters
         item_type = self.request.query_params.get("type")
         is_active = self.request.query_params.get("is_active")
@@ -130,11 +187,7 @@ class InventoryItemDetailView(LabInventoryPermissionMixin, generics.RetrieveUpda
         return InventoryItemCreateSerializer if self.request.method in ("PUT", "PATCH") else InventoryItemSerializer
 
     def get_queryset(self):
-        return (
-            InventoryItem.objects.filter(lab_id=self.kwargs["lab_id"])
-            .select_related("unit")
-            .prefetch_related("attributes")
-        )
+        return InventoryItem.objects.filter(lab_id=self.kwargs["lab_id"])
 
     def get_object(self):
         return get_object_or_404(self.get_queryset(), pk=self.kwargs["pk"])
@@ -291,6 +344,22 @@ class CartCheckoutView(APIView):
             return Response({"error": True, "message": "Cart is empty."}, status=status.HTTP_400_BAD_REQUEST)
 
         with transaction.atomic():
+            for cart_item in cart_items:
+                item = InventoryItem.objects.select_for_update().get(pk=cart_item.item_id)
+                available = available_quantity_for_booking(item)
+                if cart_item.cart_quantity > available:
+                    unit = item.unit.symbol if item.unit else "units"
+                    return Response(
+                        {
+                            "error": True,
+                            "message": (
+                                f"Only {available} {unit} of {item.name} available "
+                                f"after pending bookings and orders."
+                            ),
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
             order = ProjectOrder.objects.create(
                 project=project,
                 notes="Created from cart checkout.",

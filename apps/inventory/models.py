@@ -79,6 +79,48 @@ class ItemUnit(AuditedModel):
         return f"{self.name} ({self.symbol})"
 
 
+class ItemUnitConversion(AuditedModel):
+    """
+    Converts between two units in the same lab.
+    Stored quantity in to_unit = from_quantity * factor.
+    Example: g → kg uses factor 0.001 (400 g * 0.001 = 0.4 kg).
+    """
+
+    lab = models.ForeignKey("labs.Lab", on_delete=models.CASCADE, related_name="unit_conversions")
+    from_unit = models.ForeignKey(
+        ItemUnit,
+        on_delete=models.CASCADE,
+        related_name="conversions_from",
+    )
+    to_unit = models.ForeignKey(
+        ItemUnit,
+        on_delete=models.CASCADE,
+        related_name="conversions_to",
+    )
+    factor = models.DecimalField(
+        max_digits=18,
+        decimal_places=10,
+        help_text="Multiply quantity in from_unit by this factor to get to_unit.",
+    )
+
+    class Meta:
+        db_table = "item_unit_conversions"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lab", "from_unit", "to_unit"],
+                name="uq_lab_unit_conversion",
+                condition=models.Q(deleted_at__isnull=True),
+            ),
+            models.CheckConstraint(
+                condition=models.Q(factor__gt=0),
+                name="chk_unit_conversion_factor_positive",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.from_unit.symbol}→{self.to_unit.symbol} ×{self.factor}"
+
+
 class InventoryItem(AuditedModel):
     """
     Stock item in a lab.
