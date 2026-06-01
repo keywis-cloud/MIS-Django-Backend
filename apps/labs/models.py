@@ -94,7 +94,9 @@ class LabUserRFID(AuditedModel):
     """
 
     lab_user = models.ForeignKey(LabUser, on_delete=models.CASCADE, related_name="rfid_cards")
-    rfid_uid = models.TextField(help_text="Hex UID from the RFID card, e.g. 'A1B2C3D4'")
+    rfid_uid = models.TextField(
+        help_text="Card identifier from the reader, e.g. '0232F200' or full '0232F200-NAME'."
+    )
 
     class Meta:
         db_table = "lab_user_rfids"

@@ -88,4 +88,5 @@ class LabUserRFIDCreateSerializer(serializers.ModelSerializer):
         fields = ["rfid_uid"]
 
     def validate_rfid_uid(self, value: str) -> str:
+        """Accept full tap strings (e.g. 0232F200-BHAIRAVIDEWALKAR) or chip UID only."""
         return value.strip().upper()

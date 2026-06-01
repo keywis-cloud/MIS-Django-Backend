@@ -27,10 +27,16 @@ def user_can_manage_lab(user, lab: Lab) -> bool:
     ).exists()
 
 
-def _local_dt(moment: datetime) -> datetime:
+def _ensure_aware(moment: datetime) -> datetime:
     if timezone.is_naive(moment):
         return timezone.make_aware(moment, timezone.get_current_timezone())
-    return timezone.localtime(moment)
+    return moment
+
+
+def _wall_clock_minutes(moment: datetime) -> int:
+    """Hour/minute in the submitter's offset (not server TIME_ZONE)."""
+    aware = _ensure_aware(moment)
+    return aware.hour * 60 + aware.minute
 
 
 def validate_reservation_times(lab: Lab, booked_from: datetime, booked_till: datetime) -> None:
@@ -43,11 +49,11 @@ def validate_reservation_times(lab: Lab, booked_from: datetime, booked_till: dat
             "Bookings are currently disabled for this lab. Contact the lab manager."
         )
 
-    if booked_from >= booked_till:
-        raise serializers.ValidationError("End time must be after start time.")
+    start = _ensure_aware(booked_from)
+    end = _ensure_aware(booked_till)
 
-    start = _local_dt(booked_from)
-    end = _local_dt(booked_till)
+    if start >= end:
+        raise serializers.ValidationError("End time must be after start time.")
 
     if start.date() != end.date():
         raise serializers.ValidationError(
@@ -61,13 +67,18 @@ def validate_reservation_times(lab: Lab, booked_from: datetime, booked_till: dat
             "Lab booking hours are misconfigured (start must be before end)."
         )
 
-    if start.time() < window_start:
+    window_start_min = window_start.hour * 60 + window_start.minute
+    window_end_min = window_end.hour * 60 + window_end.minute
+    start_min = _wall_clock_minutes(start)
+    end_min = _wall_clock_minutes(end)
+
+    if start_min < window_start_min:
         raise serializers.ValidationError(
             f"Booking cannot start before {window_start.strftime('%H:%M')} "
             f"(lab hours {window_start.strftime('%H:%M')}–{window_end.strftime('%H:%M')})."
         )
 
-    if end.time() > window_end:
+    if end_min > window_end_min:
         raise serializers.ValidationError(
             f"Booking cannot end after {window_end.strftime('%H:%M')} "
             f"(lab hours {window_start.strftime('%H:%M')}–{window_end.strftime('%H:%M')})."
