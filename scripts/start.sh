@@ -13,6 +13,8 @@ SEED_DEMO_DATA="${SEED_DEMO_DATA:-false}"
 
 if [ "$RUN_MIGRATIONS" = "true" ]; then
   python manage.py migrate --noinput
+  # Fail fast if models drift from committed migrations (avoids obscure boot errors in sync).
+  python manage.py makemigrations --check --dry-run
   python manage.py seed_lrp
   python manage.py sync_default_role_permissions
   python manage.py seed_default_units
