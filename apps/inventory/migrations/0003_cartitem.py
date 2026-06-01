@@ -38,6 +38,6 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="cartitem",
-            constraint=models.CheckConstraint(check=models.Q(("cart_quantity__gt", 0)), name="chk_cart_quantity_positive"),
+            constraint=models.CheckConstraint(condition=models.Q(("cart_quantity__gt", 0)), name="chk_cart_quantity_positive"),
         ),
     ]
