@@ -25,9 +25,21 @@ class ProjectUserSerializer(serializers.ModelSerializer):
 
 
 class ProjectOrderLineSerializer(serializers.ModelSerializer):
+    item_name = serializers.CharField(source="inventory_item.name", read_only=True)
+    unit_symbol = serializers.CharField(source="inventory_item.unit.symbol", read_only=True)
+
     class Meta:
         model = ProjectOrderLine
-        fields = ["id", "inventory_item", "quantity", "fulfilled_qty", "unit_price", "created_at"]
+        fields = [
+            "id",
+            "inventory_item",
+            "item_name",
+            "unit_symbol",
+            "quantity",
+            "fulfilled_qty",
+            "unit_price",
+            "created_at",
+        ]
         read_only_fields = ["id", "fulfilled_qty", "created_at"]
 
 

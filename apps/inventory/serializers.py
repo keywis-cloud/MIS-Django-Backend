@@ -42,16 +42,31 @@ class ItemAttributeSerializer(serializers.ModelSerializer):
 class InventoryItemSerializer(serializers.ModelSerializer):
     attributes = ItemAttributeSerializer(many=True, read_only=True)
     is_below_threshold = serializers.BooleanField(read_only=True)
-    unit = ItemUnitSerializer(read_only=True)
+    unit_symbol = serializers.CharField(source="unit.symbol", read_only=True)
+    unit_name = serializers.CharField(source="unit.name", read_only=True)
+    pending_reserved = serializers.SerializerMethodField()
+    available_quantity = serializers.SerializerMethodField()
 
     class Meta:
         model = InventoryItem
         fields = [
             "id", "lab", "category", "unit", "name", "sku", "description",
             "type", "quantity", "threshold", "image_url", "is_active",
-            "attributes", "is_below_threshold", "created_at", "updated_at",
+            "attributes", "is_below_threshold", "unit_symbol", "unit_name",
+            "pending_reserved", "available_quantity",
+            "created_at", "updated_at",
         ]
         read_only_fields = ["id", "lab", "quantity", "created_at", "updated_at"]
+
+    def get_pending_reserved(self, obj):
+        from apps.inventory.booking_availability import pending_reserved_quantity
+
+        return pending_reserved_quantity(obj.pk)
+
+    def get_available_quantity(self, obj):
+        from apps.inventory.booking_availability import available_quantity_for_booking
+
+        return available_quantity_for_booking(obj)
 
 
 class InventoryItemCreateSerializer(serializers.ModelSerializer):

@@ -43,7 +43,7 @@ from apps.machines.serializers import (
 )
 from apps.labs.models import LabUserRFID
 from apps.labs.models import LabUser
-from apps.inventory.models import InventoryItem, InventoryMovement, InventoryMovementType
+from apps.inventory.models import InventoryItem, InventoryMovement
 from apps.inventory.notifications import maybe_notify_threshold_crossed
 from apps.users.notifications import notify_users
 from apps.users.models import UserNotificationType
@@ -101,7 +101,11 @@ class MachineListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         from apps.labs.models import Lab
-        lab = get_object_or_404(Lab, pk=self.kwargs["lab_id"])
+        lab = get_object_or_404(Lab, pk=self.kwargs["lab_id"], deleted_at__isnull=True)
+        if not (_user_is_org_admin(self.request.user, lab) or user_can_manage_lab(self.request.user, lab)):
+            raise PermissionDenied(
+                "Lab manager or organisation admin access required to register machines."
+            )
         machine = serializer.save(lab=lab, created_by=self.request.user)
         MachineLog.objects.create(
             machine=machine,
@@ -263,8 +267,24 @@ class MachineReservationListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         return MachineReservation.objects.filter(machine_id=self.kwargs["machine_id"])
 
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        if self.request.method == "POST":
+            machine = get_object_or_404(
+                Machine.objects.select_related("lab"),
+                pk=self.kwargs["machine_id"],
+                deleted_at__isnull=True,
+            )
+            context["machine"] = machine
+            context["lab"] = machine.lab
+        return context
+
     def perform_create(self, serializer):
-        machine = get_object_or_404(Machine, pk=self.kwargs["machine_id"])
+        machine = get_object_or_404(
+            Machine.objects.select_related("lab"),
+            pk=self.kwargs["machine_id"],
+            deleted_at__isnull=True,
+        )
         materials_payload = serializer.validated_data.pop("materials", [])
         with transaction.atomic():
             reservation = serializer.save(machine=machine, created_by=self.request.user)
@@ -344,7 +364,11 @@ class PendingMachineReservationListView(generics.ListAPIView):
     serializer_class = MachineReservationSerializer
 
     def get_queryset(self):
-        qs = MachineReservation.objects.filter(status="NEW").select_related("machine", "project")
+        qs = (
+            MachineReservation.objects.filter(status="NEW", deleted_at__isnull=True)
+            .select_related("machine", "project", "created_by")
+            .prefetch_related("materials__inventory_item__unit")
+        )
         lab_id = self.request.query_params.get("lab_id")
         if lab_id:
             qs = qs.filter(machine__lab_id=lab_id)
@@ -419,7 +443,7 @@ class MachineReservationActionView(APIView):
                     item.save(update_fields=["quantity", "updated_by", "updated_at"])
                     InventoryMovement.objects.create(
                         item=item,
-                        type=InventoryMovementType.OUT,
+                        type=InventoryMovement.MovementType.OUT,
                         quantity=material.quantity,
                         note="Reserved via machine booking approval",
                         reference=f"machine_reservation:{reservation.pk}",

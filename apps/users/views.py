@@ -107,7 +107,7 @@ class NotificationStreamView(APIView):
                 if not sent:
                     yield "event: heartbeat\ndata: {}\n\n"
                 heartbeat_ticks += 1
-                time.sleep(2)
+                time.sleep(1)
 
         response = StreamingHttpResponse(event_stream(), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache"
