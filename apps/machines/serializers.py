@@ -59,6 +59,8 @@ class MachineLogSerializer(serializers.ModelSerializer):
 
 class MachineReservationSerializer(serializers.ModelSerializer):
     machine_detail = MachineSerializer(source="machine", read_only=True)
+    machine_name = serializers.CharField(source="machine.name", read_only=True)
+    project_title = serializers.CharField(source="project.name", read_only=True)
     materials = serializers.ListField(
         child=serializers.DictField(),
         required=False,
@@ -71,7 +73,8 @@ class MachineReservationSerializer(serializers.ModelSerializer):
         model = MachineReservation
         fields = [
             "id", "machine", "project", "booked_from", "booked_till",
-            "status", "notes", "machine_detail", "materials", "material_details",
+            "status", "notes", "machine_name", "project_title",
+            "machine_detail", "materials", "material_details",
             "created_at", "updated_at",
         ]
         read_only_fields = ["id", "status", "created_at", "updated_at"]

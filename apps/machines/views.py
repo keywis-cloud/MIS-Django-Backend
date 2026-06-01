@@ -46,6 +46,41 @@ from apps.labs.models import LabUser
 from apps.inventory.models import InventoryItem, InventoryMovement
 from apps.users.notifications import notify_users
 from apps.users.models import UserNotificationType
+from apps.labs.models import Lab
+from apps.labs.services import user_can_manage_lab
+from django.utils.dateparse import parse_datetime
+from rest_framework.exceptions import PermissionDenied
+
+
+def _filter_reservations_by_range(queryset, request):
+    """Optional ?from=&to= ISO datetimes (overlap) and ?status=."""
+    qs = queryset
+    from_raw = request.query_params.get("from")
+    to_raw = request.query_params.get("to")
+    if from_raw and to_raw:
+        from_dt = parse_datetime(from_raw)
+        to_dt = parse_datetime(to_raw)
+        if from_dt and to_dt:
+            if timezone.is_naive(from_dt):
+                from_dt = timezone.make_aware(from_dt)
+            if timezone.is_naive(to_dt):
+                to_dt = timezone.make_aware(to_dt)
+            qs = qs.filter(booked_from__lt=to_dt, booked_till__gt=from_dt)
+    status = request.query_params.get("status")
+    if status:
+        qs = qs.filter(status=status.upper())
+    return qs.order_by("booked_from")
+
+
+def _user_is_org_admin(user, lab: Lab) -> bool:
+    from apps.organisations.models import OrganisationUser
+
+    return OrganisationUser.objects.filter(
+        organisation=lab.organisation,
+        user=user,
+        is_admin=True,
+        deleted_at__isnull=True,
+    ).exists()
 
 
 # ==================== Dashboard Views ====================
@@ -275,11 +310,31 @@ class UserMachineReservationListView(generics.ListAPIView):
         qs = MachineReservation.objects.filter(
             project__project_users__user=self.request.user,
             project__project_users__deleted_at__isnull=True,
-        ).select_related("machine", "project").distinct()
+            deleted_at__isnull=True,
+        ).select_related("machine", "project", "machine__lab").distinct()
         lab_id = self.request.query_params.get("lab_id")
         if lab_id:
             qs = qs.filter(machine__lab_id=lab_id)
-        return qs
+        return _filter_reservations_by_range(qs, self.request)
+
+
+@extend_schema(tags=["Machines - Reservations"])
+class LabMachineReservationCalendarView(generics.ListAPIView):
+    """All machine bookings in a lab (managers / org admins) for calendar views."""
+
+    permission_classes = [IsAuthenticatedWithJWT]
+    serializer_class = MachineReservationSerializer
+
+    def get_queryset(self):
+        lab = get_object_or_404(Lab, pk=self.kwargs["lab_id"], deleted_at__isnull=True)
+        user = self.request.user
+        if not (_user_is_org_admin(user, lab) or user_can_manage_lab(user, lab)):
+            raise PermissionDenied("Lab manager or organisation admin access required.")
+        qs = MachineReservation.objects.filter(
+            machine__lab=lab,
+            deleted_at__isnull=True,
+        ).select_related("machine", "project")
+        return _filter_reservations_by_range(qs, self.request)
 
 
 @extend_schema(tags=["Machines - Reservations"])
