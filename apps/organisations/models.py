@@ -129,6 +129,10 @@ class OrganisationInvite(models.Model):
         on_delete=models.SET_NULL,
         related_name="+",
     )
+    can_manage_inventory = models.BooleanField(
+        default=False,
+        help_text="For Lab Manager invites: grant inventory management when accepted.",
+    )
     expires_at = models.DateTimeField()
     accepted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

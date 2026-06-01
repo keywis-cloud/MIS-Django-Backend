@@ -301,14 +301,20 @@ class LabUserAddView(APIView):
         user = get_object_or_404(User, pk=serializer.validated_data["user_id"])
         role = get_object_or_404(Role, pk=serializer.validated_data["role_id"], organisation_id=org_id)
 
+        can_manage_inventory = serializer.validated_data.get("can_manage_inventory", False)
         lab_user, created = LabUser.objects.get_or_create(
             lab=lab,
             user=user,
-            defaults={"role": role, "created_by": request.user},
+            defaults={
+                "role": role,
+                "can_manage_inventory": can_manage_inventory,
+                "created_by": request.user,
+            },
         )
         if not created:
             lab_user.role = role
-            lab_user.save(update_fields=["role"])
+            lab_user.can_manage_inventory = can_manage_inventory
+            lab_user.save(update_fields=["role", "can_manage_inventory"])
 
         return Response(
             LabUserSerializer(lab_user).data,

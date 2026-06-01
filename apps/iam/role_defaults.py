@@ -13,7 +13,7 @@ RESEARCHER_CODENAMES = (
     "attendance:read",
 )
 
-LAB_MANAGER_EXCLUDED_MODULES = ("BILLING", "SETTINGS")
+LAB_MANAGER_EXCLUDED_MODULES = ("BILLING", "SETTINGS", "INVENTORY")
 
 ROLE_PERMISSION_CODENAMES: dict[str, tuple[str, ...] | None] = {
     "Organisation Admin": None,

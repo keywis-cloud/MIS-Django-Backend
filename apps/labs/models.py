@@ -60,6 +60,10 @@ class LabUser(AuditedModel):
     lab = models.ForeignKey(Lab, on_delete=models.CASCADE, related_name="lab_users")
     user = models.ForeignKey("users.User", on_delete=models.CASCADE, related_name="lab_memberships")
     role = models.ForeignKey("iam.Role", on_delete=models.PROTECT, related_name="lab_users")
+    can_manage_inventory = models.BooleanField(
+        default=False,
+        help_text="When true, this member may manage lab inventory (set by org admin at invite).",
+    )
 
     class Meta:
         db_table = "lab_users"

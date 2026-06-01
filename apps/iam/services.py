@@ -4,7 +4,7 @@ from apps.iam.role_defaults import permissions_queryset_for_role
 
 DEFAULT_ORG_ROLES = (
     ("Organisation Admin", "Full organisation control including labs and users."),
-    ("Lab Manager", "Manage lab members, machines, bookings, and inventory."),
+    ("Lab Manager", "Manage lab members, machines, and bookings; inventory when granted at invite."),
     (
         "Researcher",
         "Standard lab participant: projects, machine bookings, inventory orders, and attendance.",

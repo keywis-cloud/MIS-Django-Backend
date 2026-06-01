@@ -44,6 +44,7 @@ from apps.machines.serializers import (
 from apps.labs.models import LabUserRFID
 from apps.labs.models import LabUser
 from apps.inventory.models import InventoryItem, InventoryMovement
+from apps.inventory.notifications import maybe_notify_threshold_crossed
 from apps.users.notifications import notify_users
 from apps.users.models import UserNotificationType
 from apps.labs.models import Lab
@@ -412,6 +413,7 @@ class MachineReservationActionView(APIView):
                             },
                             status=status.HTTP_400_BAD_REQUEST,
                         )
+                    previous_quantity = item.quantity
                     item.quantity -= material.quantity
                     item.updated_by = request.user
                     item.save(update_fields=["quantity", "updated_by", "updated_at"])
@@ -423,6 +425,7 @@ class MachineReservationActionView(APIView):
                         reference=f"machine_reservation:{reservation.pk}",
                         created_by=request.user,
                     )
+                    maybe_notify_threshold_crossed(item, previous_quantity=previous_quantity)
 
                 reservation.approved_by = request.user
                 reservation.approved_at = timezone.now()
@@ -458,6 +461,15 @@ class MachineReservationActionView(APIView):
                 title="Booking rejected",
                 message=f"{actor_name} rejected your booking for {reservation.machine.name}.",
                 notification_type=UserNotificationType.BOOKING_REJECTED,
+                action_url="/my-bookings",
+                metadata={"reservation_id": reservation.id},
+            )
+        elif action == "cancel":
+            notify_users(
+                [reservation.created_by] if reservation.created_by else [],
+                title="Booking cancelled",
+                message=f"Your booking for {reservation.machine.name} was cancelled.",
+                notification_type=UserNotificationType.BOOKING_CANCELLED,
                 action_url="/my-bookings",
                 metadata={"reservation_id": reservation.id},
             )

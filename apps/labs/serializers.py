@@ -66,13 +66,28 @@ class LabUserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = LabUser
-        fields = ["id", "user", "role", "created_at"]
+        fields = ["id", "user", "role", "can_manage_inventory", "created_at"]
         read_only_fields = ["id", "created_at"]
 
 
 class LabUserAddSerializer(serializers.Serializer):
     user_id = serializers.IntegerField()
     role_id = serializers.IntegerField()
+    can_manage_inventory = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs):
+        from apps.iam.models import Role
+        from apps.iam.role_defaults import normalize_role_name
+
+        can_manage = attrs.get("can_manage_inventory", False)
+        if not can_manage:
+            return attrs
+        role = Role.objects.filter(pk=attrs["role_id"]).first()
+        if not role or normalize_role_name(role.name) != "Lab Manager":
+            raise serializers.ValidationError(
+                {"can_manage_inventory": "Inventory access can only be granted for Lab Manager members."}
+            )
+        return attrs
 
 
 class LabUserRFIDSerializer(serializers.ModelSerializer):

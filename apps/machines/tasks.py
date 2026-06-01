@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from apps.labs.models import LabUser
 from apps.machines.models import MachineReservation, MachineReservationStatus
-from apps.users.models import UserNotificationType
+from apps.users.models import User, UserNotificationType
 from apps.users.notifications import notify_users
 
 
@@ -36,25 +36,38 @@ def auto_cancel_no_show_reservations():
             live.auto_cancelled = True
             live.save(update_fields=["status", "auto_cancelled", "updated_at"])
 
-            # Notify requester + lab members that slot is open again.
-            recipients = []
             if live.created_by:
-                recipients.append(live.created_by)
-            lab_members = [entry.user for entry in LabUser.objects.select_related("user").filter(
-                lab=live.machine.lab,
-                deleted_at__isnull=True,
-            )]
-            recipients.extend(lab_members)
-            notify_users(
-                recipients,
-                title="Slot reopened",
-                message=(
-                    f"{live.machine.name} slot reopened because the previous booking "
-                    f"was not checked in within {grace_minutes} minutes."
-                ),
-                notification_type=UserNotificationType.SLOT_OPEN,
-                action_url="/machines",
-                metadata={"reservation_id": live.id, "machine_id": live.machine_id},
+                notify_users(
+                    [live.created_by],
+                    title="Booking cancelled",
+                    message=(
+                        f"Your booking for {live.machine.name} was auto-cancelled "
+                        f"due to a missed check-in."
+                    ),
+                    notification_type=UserNotificationType.BOOKING_CANCELLED,
+                    action_url="/my-bookings",
+                    metadata={"reservation_id": live.id, "machine_id": live.machine_id},
+                )
+
+            lab_member_ids = set(
+                LabUser.objects.filter(lab=live.machine.lab, deleted_at__isnull=True).values_list(
+                    "user_id", flat=True
+                )
             )
+            if live.created_by_id:
+                lab_member_ids.discard(live.created_by_id)
+            lab_members = list(User.objects.filter(pk__in=lab_member_ids)) if lab_member_ids else []
+            if lab_members:
+                notify_users(
+                    lab_members,
+                    title="Slot reopened",
+                    message=(
+                        f"{live.machine.name} slot reopened because the previous booking "
+                        f"was not checked in within {grace_minutes} minutes."
+                    ),
+                    notification_type=UserNotificationType.SLOT_OPEN,
+                    action_url="/machines",
+                    metadata={"reservation_id": live.id, "machine_id": live.machine_id},
+                )
             cancelled += 1
     return cancelled

@@ -66,7 +66,7 @@ class NotificationListView(generics.ListAPIView):
     serializer_class = UserNotificationSerializer
 
     def get_queryset(self):
-        return UserNotification.objects.filter(user=self.request.user)
+        return UserNotification.objects.filter(user=self.request.user, is_read=False)
 
 
 @extend_schema(tags=["Users - Notifications"])
@@ -95,13 +95,13 @@ class NotificationStreamView(APIView):
             heartbeat_ticks = 0
             while heartbeat_ticks < 300:
                 queryset = UserNotification.objects.filter(
-                    user_id=user_id, id__gt=last_seen
+                    user_id=user_id, id__gt=last_seen, is_read=False
                 ).order_by("id")
                 sent = False
                 for notification in queryset:
                     payload = UserNotificationSerializer(notification).data
                     payload_json = json.dumps(payload)
-                    yield f"data: {payload_json}\n\n"
+                    yield f"event: {notification.type}\ndata: {payload_json}\n\n"
                     last_seen = notification.id
                     sent = True
                 if not sent:
@@ -135,6 +135,7 @@ class UserInvitationsView(APIView):
                 "organisation_name": invite.organisation.name,
                 "lab_name": invite.lab.name if invite.lab else "All Labs",
                 "role_name": invite.role.name if invite.role else "Member",
+                "can_manage_inventory": invite.can_manage_inventory,
                 "status": invite.status,
                 "expires_at": invite.expires_at.isoformat(),
                 "created_at": invite.created_at.isoformat(),
@@ -150,7 +151,7 @@ class UserInvitationDetailView(APIView):
 
     def patch(self, request, pk):
         from apps.organisations.models import OrganisationInvite, OrganisationInviteStatus, OrganisationUser
-        from apps.labs.models import LabUser
+        from apps.labs.services import upsert_lab_membership_from_invite
         try:
             invite = OrganisationInvite.objects.get(
                 id=pk,
@@ -186,16 +187,7 @@ class UserInvitationDetailView(APIView):
                 defaults={"created_by": request.user}
             )
 
-            # Add user to lab if specified
-            if invite.lab and invite.role:
-                LabUser.objects.get_or_create(
-                    lab=invite.lab,
-                    user=request.user,
-                    defaults={
-                        "role": invite.role,
-                        "created_by": request.user
-                    }
-                )
+            upsert_lab_membership_from_invite(invite, request.user, created_by=request.user)
 
             message = "Invitation accepted successfully."
         else:

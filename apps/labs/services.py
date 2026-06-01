@@ -29,6 +29,57 @@ def user_can_manage_lab(user, lab: Lab) -> bool:
     ).exists()
 
 
+def upsert_lab_membership_from_invite(invite, user, *, created_by=None):
+    """Create or update lab membership when an organisation invite is accepted."""
+    from apps.labs.models import LabUser
+
+    if not invite.lab_id or not invite.role_id:
+        return None
+
+    lab_user, created = LabUser.objects.get_or_create(
+        lab_id=invite.lab_id,
+        user=user,
+        defaults={
+            "role_id": invite.role_id,
+            "can_manage_inventory": invite.can_manage_inventory,
+            "created_by": created_by or user,
+        },
+    )
+    if created:
+        return lab_user
+
+    update_fields = []
+    if lab_user.role_id != invite.role_id:
+        lab_user.role_id = invite.role_id
+        update_fields.append("role_id")
+    if lab_user.can_manage_inventory != invite.can_manage_inventory:
+        lab_user.can_manage_inventory = invite.can_manage_inventory
+        update_fields.append("can_manage_inventory")
+    if update_fields:
+        lab_user.save(update_fields=update_fields)
+    return lab_user
+
+
+def user_can_manage_lab_inventory(user, lab: Lab) -> bool:
+    """Organisation admin or lab member explicitly granted inventory at invite."""
+    from apps.labs.models import LabUser
+    from apps.organisations.models import OrganisationUser
+
+    if OrganisationUser.objects.filter(
+        organisation=lab.organisation,
+        user=user,
+        is_admin=True,
+        deleted_at__isnull=True,
+    ).exists():
+        return True
+    return LabUser.objects.filter(
+        lab=lab,
+        user=user,
+        deleted_at__isnull=True,
+        can_manage_inventory=True,
+    ).exists()
+
+
 def _ensure_aware(moment: datetime) -> datetime:
     if timezone.is_naive(moment):
         return timezone.make_aware(moment, timezone.get_current_timezone())

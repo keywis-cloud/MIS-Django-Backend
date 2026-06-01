@@ -43,9 +43,13 @@ class IsOrgAdmin(BasePermission):
         ).exists()
 
 
+INVENTORY_PERMISSION_CODENAMES = frozenset({"inventory:read", "inventory:write"})
+
+
 class HasLabPermission(BasePermission):
     """
     Checks the user's role in a lab has the required permission codename.
+    Inventory access for lab managers also requires can_manage_inventory on LabUser.
     Subclass and set `required_permission` or pass it via view attribute.
     Results are cached for 5 minutes.
     """
@@ -67,19 +71,32 @@ class HasLabPermission(BasePermission):
         if cached is not None:
             return cached
 
-        from apps.iam.models import RolePermission, Permission
-        from apps.labs.models import LabUser
+        from apps.iam.models import RolePermission
+        from apps.labs.models import Lab
+        from apps.labs.services import user_can_manage_lab_inventory
 
-        has_perm = (
-            RolePermission.objects.filter(
-                role__lab_users__lab_id=lab_id,
-                role__lab_users__user=request.user,
-                role__lab_users__deleted_at__isnull=True,
-                permission__codename=codename,
-            ).exists()
-        )
+        has_perm = RolePermission.objects.filter(
+            role__lab_users__lab_id=lab_id,
+            role__lab_users__user=request.user,
+            role__lab_users__deleted_at__isnull=True,
+            permission__codename=codename,
+        ).exists()
+
+        if not has_perm and codename in INVENTORY_PERMISSION_CODENAMES:
+            lab = Lab.objects.filter(pk=lab_id).first()
+            if lab and user_can_manage_lab_inventory(request.user, lab):
+                has_perm = True
+
         cache.set(cache_key, has_perm, timeout=300)
         return has_perm
+
+
+class HasLabInventoryRead(HasLabPermission):
+    required_permission = "inventory:read"
+
+
+class HasLabInventoryWrite(HasLabPermission):
+    required_permission = "inventory:write"
 
 
 class IsMachineAuthenticated(BasePermission):

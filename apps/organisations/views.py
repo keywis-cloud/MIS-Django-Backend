@@ -30,8 +30,14 @@ from apps.organisations.serializers import (
 )
 from apps.users.models import User
 from apps.labs.models import Lab, LabUser, LabUserRFID
+from apps.labs.services import upsert_lab_membership_from_invite
 from apps.iam.models import Role
 from apps.iam.services import ensure_default_roles
+from apps.organisations.notifications import (
+    notify_join_request_created,
+    notify_join_request_decision,
+    notify_org_invitation_created,
+)
 
 
 @extend_schema(tags=["Organisations"])
@@ -139,12 +145,15 @@ class OrganisationInviteListCreateView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         org = get_object_or_404(Organisation, pk=self.kwargs["org_id"])
         from datetime import timedelta
-        serializer.save(
+
+        invite = serializer.save(
             organisation=org,
             invited_by=self.request.user,
             created_by=self.request.user,
             expires_at=timezone.now() + timedelta(days=7),
         )
+        inviter_name = self.request.user.get_full_name() or self.request.user.email
+        notify_org_invitation_created(invite, inviter_name=inviter_name)
 
 
 @extend_schema(tags=["Organisations"])
@@ -203,6 +212,7 @@ class AcceptInviteView(APIView):
             user=request.user,
             defaults={"created_by": request.user},
         )
+        upsert_lab_membership_from_invite(invite, request.user, created_by=request.user)
 
         # Avoid uq_org_invite unique constraint violation by removing any prior invites
         # for this email in the same organisation.
@@ -243,11 +253,12 @@ class JoinRequestListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         org = get_object_or_404(Organisation, pk=self.kwargs["org_id"])
-        serializer.save(
+        join_request = serializer.save(
             organisation=org,
             user=self.request.user,
             created_by=self.request.user,
         )
+        notify_join_request_created(join_request)
 
 
 @extend_schema(tags=["Organisations"])
@@ -276,6 +287,12 @@ class JoinRequestApproveView(APIView):
 
         join_req.updated_by = request.user
         join_req.save(update_fields=["status", "updated_by"])
+        actor_name = request.user.get_full_name() or request.user.email
+        notify_join_request_decision(
+            join_req,
+            approved=action == "approve",
+            actor_name=actor_name,
+        )
         return Response({"error": False, "message": f"Request {action}d."})
 
 
@@ -343,15 +360,26 @@ class OrganisationBulkUserImportView(APIView):
             if lab_id and role_id:
                 lab = get_object_or_404(Lab, pk=lab_id, organisation_id=org_id)
                 role = get_object_or_404(Role, pk=role_id, organisation_id=org_id)
+                can_manage_inventory = bool(row.get("can_manage_inventory", False))
                 lab_user, _ = LabUser.objects.get_or_create(
                     lab=lab,
                     user=user,
-                    defaults={"role": role, "created_by": request.user},
+                    defaults={
+                        "role": role,
+                        "can_manage_inventory": can_manage_inventory,
+                        "created_by": request.user,
+                    },
                 )
+                update_fields = []
                 if lab_user.role_id != role.id:
                     lab_user.role = role
+                    update_fields.extend(["role", "updated_by", "updated_at"])
+                if lab_user.can_manage_inventory != can_manage_inventory:
+                    lab_user.can_manage_inventory = can_manage_inventory
+                    update_fields.extend(["can_manage_inventory", "updated_by", "updated_at"])
+                if update_fields:
                     lab_user.updated_by = request.user
-                    lab_user.save(update_fields=["role", "updated_by", "updated_at"])
+                    lab_user.save(update_fields=list(dict.fromkeys(update_fields)))
 
                 rfid_uid = (row.get("rfid_uid") or "").strip()
                 if rfid_uid:

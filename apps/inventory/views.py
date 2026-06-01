@@ -6,9 +6,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema
 
-from apps.core.permissions import IsAuthenticatedWithJWT
+from apps.core.permissions import (
+    HasLabInventoryRead,
+    HasLabInventoryWrite,
+    IsAuthenticatedWithJWT,
+)
 from apps.labs.models import Lab
 from apps.inventory.models import CartItem, ItemCategory, ItemUnit, InventoryItem, InventoryMovement, InventoryMovementType
+from apps.inventory.notifications import maybe_notify_threshold_crossed
 from apps.inventory.serializers import (
     CartCheckoutSerializer, CartItemSerializer, CartPayloadSerializer,
     ItemCategorySerializer, ItemCategoryCreateSerializer,
@@ -23,9 +28,17 @@ def get_lab(lab_id):
     return get_object_or_404(Lab, pk=lab_id)
 
 
+class LabInventoryPermissionMixin:
+    """Read for GET; write for mutating methods."""
+
+    def get_permissions(self):
+        if self.request.method in ("GET", "HEAD", "OPTIONS"):
+            return [IsAuthenticatedWithJWT(), HasLabInventoryRead()]
+        return [IsAuthenticatedWithJWT(), HasLabInventoryWrite()]
+
+
 @extend_schema(tags=["Inventory - Categories"])
-class CategoryListCreateView(generics.ListCreateAPIView):
-    permission_classes = [IsAuthenticatedWithJWT]
+class CategoryListCreateView(LabInventoryPermissionMixin, generics.ListCreateAPIView):
 
     def get_serializer_class(self):
         return ItemCategoryCreateSerializer if self.request.method == "POST" else ItemCategorySerializer
@@ -38,8 +51,7 @@ class CategoryListCreateView(generics.ListCreateAPIView):
 
 
 @extend_schema(tags=["Inventory - Categories"])
-class CategoryDetailView(generics.RetrieveUpdateDestroyAPIView):
-    permission_classes = [IsAuthenticatedWithJWT]
+class CategoryDetailView(LabInventoryPermissionMixin, generics.RetrieveUpdateDestroyAPIView):
 
     def get_serializer_class(self):
         return ItemCategoryCreateSerializer if self.request.method in ("PUT", "PATCH") else ItemCategorySerializer
@@ -55,8 +67,7 @@ class CategoryDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 
 @extend_schema(tags=["Inventory - Units"])
-class UnitListCreateView(generics.ListCreateAPIView):
-    permission_classes = [IsAuthenticatedWithJWT]
+class UnitListCreateView(LabInventoryPermissionMixin, generics.ListCreateAPIView):
 
     def get_serializer_class(self):
         return ItemUnitCreateSerializer if self.request.method == "POST" else ItemUnitSerializer
@@ -69,8 +80,7 @@ class UnitListCreateView(generics.ListCreateAPIView):
 
 
 @extend_schema(tags=["Inventory - Units"])
-class UnitDetailView(generics.RetrieveUpdateDestroyAPIView):
-    permission_classes = [IsAuthenticatedWithJWT]
+class UnitDetailView(LabInventoryPermissionMixin, generics.RetrieveUpdateDestroyAPIView):
 
     def get_serializer_class(self):
         return ItemUnitCreateSerializer if self.request.method in ("PUT", "PATCH") else ItemUnitSerializer
@@ -86,8 +96,7 @@ class UnitDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 
 @extend_schema(tags=["Inventory - Items"])
-class InventoryItemListCreateView(generics.ListCreateAPIView):
-    permission_classes = [IsAuthenticatedWithJWT]
+class InventoryItemListCreateView(LabInventoryPermissionMixin, generics.ListCreateAPIView):
 
     def get_serializer_class(self):
         return InventoryItemCreateSerializer if self.request.method == "POST" else InventoryItemSerializer
@@ -111,8 +120,7 @@ class InventoryItemListCreateView(generics.ListCreateAPIView):
 
 
 @extend_schema(tags=["Inventory - Items"])
-class InventoryItemDetailView(generics.RetrieveUpdateDestroyAPIView):
-    permission_classes = [IsAuthenticatedWithJWT]
+class InventoryItemDetailView(LabInventoryPermissionMixin, generics.RetrieveUpdateDestroyAPIView):
 
     def get_serializer_class(self):
         return InventoryItemCreateSerializer if self.request.method in ("PUT", "PATCH") else InventoryItemSerializer
@@ -133,7 +141,7 @@ class StockAdjustView(APIView):
     Record a stock movement (IN/OUT/ADJUST) and atomically update quantity.
     Uses select_for_update() to prevent race conditions.
     """
-    permission_classes = [IsAuthenticatedWithJWT]
+    permission_classes = [IsAuthenticatedWithJWT, HasLabInventoryWrite]
 
     def post(self, request, lab_id, pk):
         item = get_object_or_404(InventoryItem, pk=pk, lab_id=lab_id)
@@ -146,6 +154,7 @@ class StockAdjustView(APIView):
         with transaction.atomic():
             # Lock the row to prevent concurrent quantity corruption
             item = InventoryItem.objects.select_for_update().get(pk=item.pk)
+            previous_quantity = item.quantity
 
             if move_type == InventoryMovementType.IN:
                 item.quantity = F("quantity") + qty
@@ -171,6 +180,8 @@ class StockAdjustView(APIView):
                 created_by=request.user,
             )
 
+        maybe_notify_threshold_crossed(item, previous_quantity=previous_quantity)
+
         return Response(
             {
                 "error": False,
@@ -186,7 +197,7 @@ class StockAdjustView(APIView):
 @extend_schema(tags=["Inventory - Movements"])
 class MovementListView(generics.ListAPIView):
     """List all stock movements for an inventory item."""
-    permission_classes = [IsAuthenticatedWithJWT]
+    permission_classes = [IsAuthenticatedWithJWT, HasLabInventoryRead]
     serializer_class = InventoryMovementSerializer
 
     def get_queryset(self):

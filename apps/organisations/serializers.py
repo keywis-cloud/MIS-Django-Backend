@@ -8,6 +8,7 @@ from apps.organisations.models import (
 )
 from apps.labs.models import Lab
 from apps.iam.models import Role
+from apps.iam.role_defaults import normalize_role_name
 from apps.users.serializers import UserSerializer
 
 
@@ -60,6 +61,7 @@ class OrganisationInviteSerializer(serializers.ModelSerializer):
         model = OrganisationInvite
         fields = [
             "id", "email", "status", "token", "lab", "role",
+            "can_manage_inventory",
             "expires_at", "accepted_at", "created_at",
         ]
         read_only_fields = ["id", "token", "status", "expires_at", "accepted_at", "created_at"]
@@ -68,10 +70,11 @@ class OrganisationInviteSerializer(serializers.ModelSerializer):
 class OrganisationInviteCreateSerializer(serializers.ModelSerializer):
     lab = serializers.PrimaryKeyRelatedField(queryset=Lab.objects.none())
     role = serializers.PrimaryKeyRelatedField(queryset=Role.objects.none())
+    can_manage_inventory = serializers.BooleanField(required=False, default=False)
 
     class Meta:
         model = OrganisationInvite
-        fields = ["email", "lab", "role"]
+        fields = ["email", "lab", "role", "can_manage_inventory"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -88,6 +91,12 @@ class OrganisationInviteCreateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"lab": "Lab is required when sending an invitation."})
         if not attrs.get("role"):
             raise serializers.ValidationError({"role": "Role is required when sending an invitation."})
+        role = attrs.get("role")
+        can_manage = attrs.get("can_manage_inventory", False)
+        if can_manage and normalize_role_name(role.name) != "Lab Manager":
+            raise serializers.ValidationError(
+                {"can_manage_inventory": "Inventory access can only be granted for Lab Manager invites."}
+            )
         return attrs
 
 
