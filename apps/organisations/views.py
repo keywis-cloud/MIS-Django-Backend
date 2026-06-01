@@ -73,6 +73,11 @@ class OrganisationDetailView(generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update, or soft-delete an organisation."""
     permission_classes = [IsAuthenticatedWithJWT]
 
+    def get_permissions(self):
+        if self.request.method == "DELETE":
+            return [IsAuthenticatedWithJWT(), IsOrgAdmin()]
+        return [IsAuthenticatedWithJWT()]
+
     def get_serializer_class(self):
         if self.request.method in ("PUT", "PATCH"):
             return OrganisationCreateSerializer
