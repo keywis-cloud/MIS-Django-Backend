@@ -11,7 +11,7 @@ class PermissionAdmin(admin.ModelAdmin):
 
 @admin.register(Role)
 class RoleAdmin(admin.ModelAdmin):
-    list_display = ["name", "organisation", "is_system", "created_at"]
+    list_display = ["name", "is_system", "created_at"]
     list_filter = ["is_system"]
     search_fields = ["name"]
 

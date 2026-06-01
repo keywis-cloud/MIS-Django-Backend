@@ -1,17 +1,15 @@
 from django.core.management.base import BaseCommand
 
-from apps.iam.services import ensure_default_roles
-from apps.organisations.models import Organisation
+from apps.iam.services import seed_system_roles
 
 
 class Command(BaseCommand):
-    help = "Attach default IAM permissions to system roles for every organisation."
+    help = "Sync default IAM permissions onto the three global system roles."
 
     def handle(self, *args, **options):
-        count = 0
-        for org in Organisation.objects.filter(deleted_at__isnull=True):
-            ensure_default_roles(org.id)
-            count += 1
+        roles = seed_system_roles()
         self.stdout.write(
-            self.style.SUCCESS(f"Synced default role permissions for {count} organisation(s).")
+            self.style.SUCCESS(
+                f"Synced permissions for {len(roles)} system role(s): {', '.join(roles)}."
+            )
         )

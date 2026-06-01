@@ -32,7 +32,6 @@ from apps.users.models import User
 from apps.labs.models import Lab, LabUser, LabUserRFID
 from apps.labs.services import upsert_lab_membership_from_invite
 from apps.iam.models import Role
-from apps.iam.services import ensure_default_roles
 from apps.organisations.notifications import (
     notify_join_request_created,
     notify_join_request_decision,
@@ -65,7 +64,17 @@ class OrganisationListCreateView(generics.ListCreateAPIView):
             is_admin=True,
             created_by=self.request.user,
         )
-        ensure_default_roles(org.id, created_by=self.request.user)
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        self.perform_create(serializer)
+        output = OrganisationSerializer(
+            serializer.instance,
+            context=self.get_serializer_context(),
+        )
+        headers = self.get_success_headers(output.data)
+        return Response(output.data, status=status.HTTP_201_CREATED, headers=headers)
 
 
 @extend_schema(tags=["Organisations"])
@@ -364,7 +373,7 @@ class OrganisationBulkUserImportView(APIView):
             role_id = row.get("role_id")
             if lab_id and role_id:
                 lab = get_object_or_404(Lab, pk=lab_id, organisation_id=org_id)
-                role = get_object_or_404(Role, pk=role_id, organisation_id=org_id)
+                role = get_object_or_404(Role, pk=role_id, is_system=True)
                 can_manage_inventory = bool(row.get("can_manage_inventory", False))
                 lab_user, _ = LabUser.objects.get_or_create(
                     lab=lab,

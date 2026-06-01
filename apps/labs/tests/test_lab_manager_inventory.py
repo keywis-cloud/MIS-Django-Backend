@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from apps.core.permissions import HasLabInventoryWrite
 from apps.iam.models import Permission, PermissionModule, Role, RolePermission
-from apps.iam.services import ensure_default_roles
+from apps.iam.services import seed_system_roles
 from apps.labs.models import Lab, LabUser
 from apps.labs.services import upsert_lab_membership_from_invite, user_can_manage_lab_inventory
 from apps.organisations.models import Organisation, OrganisationInvite, OrganisationInviteStatus, OrganisationUser
@@ -34,9 +34,9 @@ class LabManagerInventoryAccessTests(TestCase):
             is_admin=True,
             created_by=self.admin,
         )
-        ensure_default_roles(self.org.id, created_by=self.admin)
+        seed_system_roles(created_by=self.admin)
         self.lab = Lab.objects.create(organisation=self.org, name="Main Lab")
-        self.manager_role = Role.objects.get(organisation=self.org, name="Lab Manager")
+        self.manager_role = Role.objects.get(name="Lab Manager")
 
         for codename in ("inventory:read", "inventory:write"):
             Permission.objects.get_or_create(

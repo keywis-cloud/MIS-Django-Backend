@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from apps.iam.models import Role, Permission, RolePermission
+from apps.iam.models import Role, Permission
 
 
 class PermissionSerializer(serializers.ModelSerializer):
@@ -20,25 +20,3 @@ class RoleSerializer(serializers.ModelSerializer):
         perms = Permission.objects.filter(role_permissions__role=obj)
         return PermissionSerializer(perms, many=True).data
 
-
-class RoleCreateSerializer(serializers.ModelSerializer):
-    permission_ids = serializers.ListField(
-        child=serializers.IntegerField(),
-        write_only=True,
-        required=False,
-    )
-
-    class Meta:
-        model = Role
-        fields = ["name", "description", "permission_ids"]
-
-    def create(self, validated_data):
-        permission_ids = validated_data.pop("permission_ids", [])
-        role = Role.objects.create(**validated_data)
-        for perm_id in permission_ids:
-            RolePermission.objects.create(
-                role=role,
-                permission_id=perm_id,
-                created_by=self.context["request"].user,
-            )
-        return role

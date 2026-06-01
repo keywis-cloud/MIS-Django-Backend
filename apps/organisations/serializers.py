@@ -46,6 +46,13 @@ class OrganisationCreateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("An organisation with this slug already exists.")
         return value
 
+    def validate_address(self, value):
+        if value in (None, ""):
+            return {}
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("Address must be a JSON object.")
+        return value
+
 
 class OrganisationUserSerializer(serializers.ModelSerializer):
     user = UserSerializer(read_only=True)
@@ -84,7 +91,7 @@ class OrganisationInviteCreateSerializer(serializers.ModelSerializer):
                 organisation_id=org_id,
                 deleted_at__isnull=True,
             )
-            self.fields["role"].queryset = Role.objects.filter(organisation_id=org_id)
+            self.fields["role"].queryset = Role.objects.filter(is_system=True)
 
     def validate(self, attrs):
         if not attrs.get("lab"):
@@ -116,7 +123,7 @@ class OrganisationInviteUpdateSerializer(serializers.ModelSerializer):
                 organisation_id=org_id,
                 deleted_at__isnull=True,
             )
-            self.fields["role"].queryset = Role.objects.filter(organisation_id=org_id)
+            self.fields["role"].queryset = Role.objects.filter(is_system=True)
 
     def validate(self, attrs):
         if self.instance.status != OrganisationInviteStatus.PENDING:

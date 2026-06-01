@@ -4,6 +4,7 @@ from django.contrib.auth import get_user_model
 from apps.organisations.models import Organisation, OrganisationUser
 from apps.labs.models import Lab, LabUser
 from apps.iam.models import Role, Permission, RolePermission
+from apps.iam.services import seed_system_roles
 
 User = get_user_model()
 
@@ -21,7 +22,7 @@ class Command(BaseCommand):
             lab = self.setup_lab(org)
             
             # 2. Setup System Roles
-            roles = self.setup_roles(org)
+            roles = self.setup_roles()
             
             # 3. Associate Permissions to Roles
             self.map_role_permissions(roles)
@@ -63,20 +64,9 @@ class Command(BaseCommand):
         self.stdout.write(f"Lab Facility: {lab.name} ({'Created' if created else 'Existing'})")
         return lab
 
-    def setup_roles(self, org):
-        role_names = ["Org Admin", "Lab Manager", "Researcher", "Viewer"]
-        roles = {}
-        for rname in role_names:
-            role, created = Role.objects.get_or_create(
-                organisation=org,
-                name=rname,
-                defaults={
-                    "description": f"Standard LRP {rname} security role",
-                    "is_system": True
-                }
-            )
-            roles[rname] = role
-        self.stdout.write(f"Roles Scoped to Organisation: {list(roles.keys())}")
+    def setup_roles(self):
+        roles = seed_system_roles()
+        self.stdout.write(f"Global system roles: {list(roles.keys())}")
         return roles
 
     def map_role_permissions(self, roles):
@@ -89,9 +79,9 @@ class Command(BaseCommand):
         # Fetch permissions
         all_perms = {p.codename: p for p in Permission.objects.all()}
 
-        # 1. Org Admin gets everything
+        # 1. Organisation Admin gets everything
         for perm in all_perms.values():
-            RolePermission.objects.create(role=roles["Org Admin"], permission=perm)
+            RolePermission.objects.create(role=roles["Organisation Admin"], permission=perm)
 
         # 2. Lab Manager Permissions
         manager_codenames = [
@@ -117,17 +107,6 @@ class Command(BaseCommand):
         for cn in researcher_codenames:
             if cn in all_perms:
                 RolePermission.objects.create(role=roles["Researcher"], permission=all_perms[cn])
-
-        # 4. Viewer Permissions
-        viewer_codenames = [
-            "inventory:read",
-            "machines:read",
-            "projects:read",
-            "labs:read"
-        ]
-        for cn in viewer_codenames:
-            if cn in all_perms:
-                RolePermission.objects.create(role=roles["Viewer"], permission=all_perms[cn])
 
         self.stdout.write("Successfully completed permission mappings.")
 
@@ -163,10 +142,10 @@ class Command(BaseCommand):
         OrganisationUser.objects.create(organisation=org, user=users["viewer@technoventor.com"], is_admin=False)
 
         # Lab Membership Mapping with Scoped Roles
-        LabUser.objects.create(lab=lab, user=users["admin@technoventor.com"], role=roles["Org Admin"])
+        LabUser.objects.create(lab=lab, user=users["admin@technoventor.com"], role=roles["Organisation Admin"])
         LabUser.objects.create(lab=lab, user=users["manager@technoventor.com"], role=roles["Lab Manager"])
         LabUser.objects.create(lab=lab, user=users["researcher@technoventor.com"], role=roles["Researcher"])
-        LabUser.objects.create(lab=lab, user=users["viewer@technoventor.com"], role=roles["Viewer"])
+        LabUser.objects.create(lab=lab, user=users["viewer@technoventor.com"], role=roles["Researcher"])
 
     def run_security_audit(self, lab, users):
         self.stdout.write("\n------------------ EXECUTING live SECURITY ASSERTIONS ------------------")
@@ -192,22 +171,17 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.ERROR(msg))
                 raise AssertionError(f"Security Assertion failed for {user.email} -> {codename}")
 
-        # 1. Test VIEWER permissions (Read-only check)
-        assert_permission(users["viewer@technoventor.com"], "inventory:read", expected=True)
-        assert_permission(users["viewer@technoventor.com"], "inventory:write", expected=False)
-        assert_permission(users["viewer@technoventor.com"], "machines:reserve", expected=False)
-
-        # 2. Test RESEARCHER permissions (Reserve and read, no writing supplies)
+        # 1. Test RESEARCHER permissions (Reserve and read, no writing supplies)
         assert_permission(users["researcher@technoventor.com"], "inventory:read", expected=True)
         assert_permission(users["researcher@technoventor.com"], "machines:reserve", expected=True)
         assert_permission(users["researcher@technoventor.com"], "inventory:write", expected=False)
 
-        # 3. Test LAB MANAGER permissions (Full writing control on lab)
+        # 2. Test LAB MANAGER permissions (Full writing control on lab)
         assert_permission(users["manager@technoventor.com"], "inventory:write", expected=True)
         assert_permission(users["manager@technoventor.com"], "machines:write", expected=True)
         assert_permission(users["manager@technoventor.com"], "settings:write", expected=True)
 
-        # 4. Test ORG ADMIN permissions (Universal rights)
+        # 3. Test ORG ADMIN permissions (Universal rights)
         assert_permission(users["admin@technoventor.com"], "inventory:write", expected=True)
         assert_permission(users["admin@technoventor.com"], "billing:write", expected=True)
         assert_permission(users["admin@technoventor.com"], "settings:write", expected=True)

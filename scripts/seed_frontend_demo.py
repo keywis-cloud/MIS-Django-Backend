@@ -12,6 +12,7 @@ from apps.billing.models import (
     SubscriptionStatus,
 )
 from apps.iam.models import Permission, Role, RolePermission
+from apps.iam.services import seed_system_roles
 from apps.inventory.models import (
     InventoryItem,
     InventoryItemType,
@@ -164,19 +165,7 @@ def run():
     lab.is_active = True
     lab.save()
 
-    role_map = {}
-    for role_name in ["Organisation Admin", "Lab Manager", "Researcher"]:
-        role, _ = Role.objects.get_or_create(
-            organisation=org,
-            name=role_name,
-            defaults={"description": f"Demo {role_name} role", "is_system": True, "created_by": owner},
-        )
-        role.description = f"Demo {role_name} role"
-        role.is_system = True
-        role.save()
-        role_map[role_name] = role
-        for permission in role_permissions(role_name):
-            RolePermission.objects.get_or_create(role=role, permission=permission, defaults={"created_by": owner})
+    role_map = seed_system_roles(created_by=owner)
 
     for account in ACCOUNTS:
         user = users[account["email"]]

@@ -15,6 +15,7 @@ from apps.billing.models import (
     SubscriptionStatus,
 )
 from apps.iam.models import Permission, Role, RolePermission
+from apps.iam.services import seed_system_roles
 from apps.inventory.models import (
     CartItem,
     InventoryItem,
@@ -176,41 +177,7 @@ class Command(BaseCommand):
         return org
 
     def seed_roles(self, org, creator):
-        role_specs = {
-            "Organisation Admin": Permission.objects.all(),
-            "Lab Manager": Permission.objects.exclude(module__in=["BILLING", "SETTINGS"]),
-            "Researcher": Permission.objects.filter(
-                codename__in=[
-                    "labs:read",
-                    "projects:read",
-                    "projects:write",
-                    "projects:order",
-                    "machines:read",
-                    "machines:reserve",
-                    "inventory:read",
-                    "attendance:read",
-                ]
-            ),
-        }
-        roles = {}
-        for role_name, permissions in role_specs.items():
-            role, _ = Role.objects.update_or_create(
-                organisation=org,
-                name=role_name,
-                defaults={
-                    "description": f"Demo {role_name.lower()} role.",
-                    "is_system": True,
-                    "created_by": creator,
-                },
-            )
-            for permission in permissions:
-                RolePermission.objects.get_or_create(
-                    role=role,
-                    permission=permission,
-                    defaults={"created_by": creator},
-                )
-            roles[role_name] = role
-        return roles
+        return seed_system_roles(created_by=creator)
 
     def seed_lab(self, org, users, roles):
         lab, _ = Lab.objects.update_or_create(

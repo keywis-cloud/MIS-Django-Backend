@@ -299,7 +299,7 @@ class LabUserAddView(APIView):
         from apps.iam.models import Role
 
         user = get_object_or_404(User, pk=serializer.validated_data["user_id"])
-        role = get_object_or_404(Role, pk=serializer.validated_data["role_id"], organisation_id=org_id)
+        role = get_object_or_404(Role, pk=serializer.validated_data["role_id"], is_system=True)
 
         can_manage_inventory = serializer.validated_data.get("can_manage_inventory", False)
         lab_user, created = LabUser.objects.get_or_create(

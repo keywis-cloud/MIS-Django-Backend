@@ -13,7 +13,10 @@ class SharedRfidTests(TestCase):
         self.org = Organisation.objects.create(name="Org", slug="org")
         self.lab_a = Lab.objects.create(organisation=self.org, name="Lab A")
         self.lab_b = Lab.objects.create(organisation=self.org, name="Lab B")
-        self.role = Role.objects.create(name="Researcher", description="")
+        self.role, _ = Role.objects.get_or_create(
+            name="Researcher",
+            defaults={"description": "Researcher", "is_system": True},
+        )
         self.user_one = User.objects.create_user(
             email="one@test.com",
             password="pass",
