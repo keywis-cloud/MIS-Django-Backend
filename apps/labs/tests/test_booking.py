@@ -1,7 +1,8 @@
 """Booking policy and reservation window validation."""
-from datetime import datetime, time, timedelta
+from datetime import datetime, time, timezone as dt_timezone
+from zoneinfo import ZoneInfo
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -44,3 +45,14 @@ class ValidateReservationTimesTests(TestCase):
         validate_reservation_times(
             self.lab, self._aware(10), self._aware(11)
         )
+
+    @override_settings(LAB_BOOKING_TIMEZONE="Asia/Kolkata")
+    def test_accepts_ist_wall_clock_when_payload_is_utc(self):
+        """DRF stores UTC; 11:27 IST must not be treated as 05:57 for hour checks."""
+        ist = ZoneInfo("Asia/Kolkata")
+        day = timezone.now().astimezone(ist).date()
+        start_ist = datetime.combine(day, time(11, 27), tzinfo=ist)
+        end_ist = datetime.combine(day, time(12, 27), tzinfo=ist)
+        start_utc = start_ist.astimezone(dt_timezone.utc)
+        end_utc = end_ist.astimezone(dt_timezone.utc)
+        validate_reservation_times(self.lab, start_utc, end_utc)

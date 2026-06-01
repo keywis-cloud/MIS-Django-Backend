@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from django.conf import settings
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -33,10 +35,23 @@ def _ensure_aware(moment: datetime) -> datetime:
     return moment
 
 
-def _wall_clock_minutes(moment: datetime) -> int:
-    """Hour/minute in the submitter's offset (not server TIME_ZONE)."""
-    aware = _ensure_aware(moment)
-    return aware.hour * 60 + aware.minute
+def lab_booking_zone(_lab: Lab | None = None) -> ZoneInfo:
+    """Timezone for interpreting lab open hours (independent of TIME_ZONE=UTC)."""
+    name = getattr(settings, "LAB_BOOKING_TIMEZONE", "Asia/Kolkata")
+    try:
+        return ZoneInfo(name)
+    except ZoneInfoNotFoundError:
+        return ZoneInfo("Asia/Kolkata")
+
+
+def _to_lab_local(moment: datetime, lab: Lab) -> datetime:
+    """DRF normalizes datetimes to UTC; convert to lab TZ before hour/minute checks."""
+    return _ensure_aware(moment).astimezone(lab_booking_zone(lab))
+
+
+def _wall_clock_minutes(moment: datetime, lab: Lab) -> int:
+    local = _to_lab_local(moment, lab)
+    return local.hour * 60 + local.minute
 
 
 def validate_reservation_times(lab: Lab, booked_from: datetime, booked_till: datetime) -> None:
@@ -49,11 +64,14 @@ def validate_reservation_times(lab: Lab, booked_from: datetime, booked_till: dat
             "Bookings are currently disabled for this lab. Contact the lab manager."
         )
 
-    start = _ensure_aware(booked_from)
-    end = _ensure_aware(booked_till)
+    start_utc = _ensure_aware(booked_from)
+    end_utc = _ensure_aware(booked_till)
 
-    if start >= end:
+    if start_utc >= end_utc:
         raise serializers.ValidationError("End time must be after start time.")
+
+    start = _to_lab_local(booked_from, lab)
+    end = _to_lab_local(booked_till, lab)
 
     if start.date() != end.date():
         raise serializers.ValidationError(
@@ -69,8 +87,8 @@ def validate_reservation_times(lab: Lab, booked_from: datetime, booked_till: dat
 
     window_start_min = window_start.hour * 60 + window_start.minute
     window_end_min = window_end.hour * 60 + window_end.minute
-    start_min = _wall_clock_minutes(start)
-    end_min = _wall_clock_minutes(end)
+    start_min = _wall_clock_minutes(booked_from, lab)
+    end_min = _wall_clock_minutes(booked_till, lab)
 
     if start_min < window_start_min:
         raise serializers.ValidationError(

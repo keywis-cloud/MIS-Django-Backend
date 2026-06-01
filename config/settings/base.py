@@ -129,6 +129,8 @@ LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
+# Wall-clock used for lab booking_window_start/end checks (Render stores UTC in DB).
+LAB_BOOKING_TIMEZONE = os.environ.get("LAB_BOOKING_TIMEZONE", "Asia/Kolkata")
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.0/howto/static-files/
