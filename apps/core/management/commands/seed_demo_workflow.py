@@ -181,20 +181,12 @@ class Command(BaseCommand):
             "Lab Manager": Permission.objects.exclude(module__in=["BILLING", "SETTINGS"]),
             "Researcher": Permission.objects.filter(
                 codename__in=[
+                    "labs:read",
                     "projects:read",
                     "projects:write",
                     "projects:order",
                     "machines:read",
                     "machines:reserve",
-                    "inventory:read",
-                    "attendance:read",
-                ]
-            ),
-            "Lab Member": Permission.objects.filter(
-                codename__in=[
-                    "labs:read",
-                    "projects:read",
-                    "machines:read",
                     "inventory:read",
                     "attendance:read",
                 ]
@@ -238,7 +230,7 @@ class Command(BaseCommand):
             "org.admin@technoventor.com": "Organisation Admin",
             "lab.manager@technoventor.com": "Lab Manager",
             "researcher@technoventor.com": "Researcher",
-            "member@technoventor.com": "Lab Member",
+            "member@technoventor.com": "Researcher",
         }
         for email, role_name in assignments.items():
             lab_user, _ = LabUser.objects.update_or_create(
@@ -541,7 +533,7 @@ class Command(BaseCommand):
         lab_user = LabUser.objects.get(
             lab=lab,
             user=users["member@technoventor.com"],
-            role=roles["Lab Member"],
+            role=roles["Researcher"],
         )
         check_in = timezone.now() - timedelta(hours=3)
         UserAttendance.objects.update_or_create(

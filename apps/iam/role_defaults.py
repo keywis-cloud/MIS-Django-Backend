@@ -2,14 +2,6 @@
 
 from apps.iam.models import Permission
 
-LAB_MEMBER_CODENAMES = (
-    "labs:read",
-    "projects:read",
-    "machines:read",
-    "inventory:read",
-    "attendance:read",
-)
-
 RESEARCHER_CODENAMES = (
     "labs:read",
     "projects:read",
@@ -26,12 +18,19 @@ LAB_MANAGER_EXCLUDED_MODULES = ("BILLING", "SETTINGS")
 ROLE_PERMISSION_CODENAMES: dict[str, tuple[str, ...] | None] = {
     "Organisation Admin": None,
     "Lab Manager": None,
-    "Lab Member": LAB_MEMBER_CODENAMES,
     "Researcher": RESEARCHER_CODENAMES,
 }
 
 
+def normalize_role_name(role_name: str) -> str:
+    """Lab Member was retired; existing rows are treated as Researcher."""
+    if role_name.strip().lower() == "lab member":
+        return "Researcher"
+    return role_name
+
+
 def permissions_queryset_for_role(role_name: str):
+    role_name = normalize_role_name(role_name)
     spec = ROLE_PERMISSION_CODENAMES.get(role_name)
     if spec is None and role_name == "Organisation Admin":
         return Permission.objects.all()

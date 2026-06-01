@@ -68,7 +68,7 @@ ACCOUNTS = [
         "email": "lab.member@technoventor.test",
         "first_name": "Lab",
         "last_name": "Member",
-        "role": "Lab Member",
+        "role": "Researcher",
     },
     {
         "email": "join.requester@technoventor.test",
@@ -127,7 +127,7 @@ def role_permissions(role_name: str):
                 "attendance:read",
             ]
         )
-    return all_permissions.filter(codename__in=["labs:read", "machines:read", "attendance:read"])
+    return Permission.objects.none()
 
 
 def run():
@@ -165,7 +165,7 @@ def run():
     lab.save()
 
     role_map = {}
-    for role_name in ["Organisation Admin", "Lab Manager", "Researcher", "Lab Member"]:
+    for role_name in ["Organisation Admin", "Lab Manager", "Researcher"]:
         role, _ = Role.objects.get_or_create(
             organisation=org,
             name=role_name,

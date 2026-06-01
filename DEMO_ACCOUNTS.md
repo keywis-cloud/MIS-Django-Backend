@@ -18,7 +18,7 @@ Technoventor@123
 | Organization Admin | `org.admin@technoventor.com` | Organization dashboard, organization users, roles, invites, billing/subscriptions, lab creation/settings, approvals. |
 | Lab Manager | `lab.manager@technoventor.com` | Lab dashboard, inventory CRUD, stock adjustment, machines, RFID, lab users, attendance and workflow operations. |
 | Researcher / Project Owner | `researcher@technoventor.com` | Project ownership, project orders, cart, my orders, machine reservation, scan-machine start/stop flow. |
-| Lab Member | `member@technoventor.com` | Lab member experience, attendance, project membership, read access to inventory/machines/projects. |
+| Researcher (member demo) | `member@technoventor.com` | Same as Researcher: projects, cart/orders, machine bookings, attendance. |
 | Join Requester | `join.request@technoventor.com` | Join Lab request flow and pending approval queue visibility from admin accounts. |
 
 ## Seeded Demo Data
@@ -27,7 +27,7 @@ The seed command creates:
 
 - `Technoventor Demo Organisation`
 - `Premium Workflow Lab`
-- organization roles: Organisation Admin, Lab Manager, Researcher, Lab Member
+- organization roles: Organisation Admin, Lab Manager, Researcher
 - inventory category/unit/item and stock movement
 - a pre-filled cart for `researcher@technoventor.com`
 - `Demo Smart Prototype` project with researcher/member assignments

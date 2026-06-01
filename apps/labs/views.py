@@ -160,13 +160,16 @@ class LabMyPermissionsView(APIView):
             )
             role_name = lab_user.role.name
             if role_name:
-                from apps.iam.role_defaults import codenames_for_role_name
+                from apps.iam.role_defaults import (
+                    codenames_for_role_name,
+                    normalize_role_name,
+                )
 
+                role_name = normalize_role_name(role_name)
                 if not codenames:
                     codenames = codenames_for_role_name(role_name)
-                elif role_name.strip().lower() == "lab member":
-                    allowed = set(codenames_for_role_name(role_name))
-                    codenames = [c for c in codenames if c in allowed]
+                elif role_name == "Researcher":
+                    codenames = codenames_for_role_name(role_name)
         else:
             codenames = []
             role_name = ""
