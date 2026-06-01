@@ -59,6 +59,6 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="machinereservationmaterial",
-            constraint=models.CheckConstraint(check=models.Q(("quantity__gt", 0)), name="chk_reservation_material_qty_positive"),
+            constraint=models.CheckConstraint(condition=models.Q(("quantity__gt", 0)), name="chk_reservation_material_qty_positive"),
         ),
     ]
