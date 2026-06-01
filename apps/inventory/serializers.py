@@ -42,6 +42,7 @@ class ItemAttributeSerializer(serializers.ModelSerializer):
 class InventoryItemSerializer(serializers.ModelSerializer):
     attributes = ItemAttributeSerializer(many=True, read_only=True)
     is_below_threshold = serializers.BooleanField(read_only=True)
+    unit = ItemUnitSerializer(read_only=True)
 
     class Meta:
         model = InventoryItem

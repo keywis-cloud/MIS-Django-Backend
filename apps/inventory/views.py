@@ -102,7 +102,11 @@ class InventoryItemListCreateView(LabInventoryPermissionMixin, generics.ListCrea
         return InventoryItemCreateSerializer if self.request.method == "POST" else InventoryItemSerializer
 
     def get_queryset(self):
-        qs = InventoryItem.objects.filter(lab_id=self.kwargs["lab_id"]).prefetch_related("attributes")
+        qs = (
+            InventoryItem.objects.filter(lab_id=self.kwargs["lab_id"])
+            .select_related("unit")
+            .prefetch_related("attributes")
+        )
         # Optional filters
         item_type = self.request.query_params.get("type")
         is_active = self.request.query_params.get("is_active")
@@ -126,7 +130,11 @@ class InventoryItemDetailView(LabInventoryPermissionMixin, generics.RetrieveUpda
         return InventoryItemCreateSerializer if self.request.method in ("PUT", "PATCH") else InventoryItemSerializer
 
     def get_queryset(self):
-        return InventoryItem.objects.filter(lab_id=self.kwargs["lab_id"])
+        return (
+            InventoryItem.objects.filter(lab_id=self.kwargs["lab_id"])
+            .select_related("unit")
+            .prefetch_related("attributes")
+        )
 
     def get_object(self):
         return get_object_or_404(self.get_queryset(), pk=self.kwargs["pk"])

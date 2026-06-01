@@ -43,7 +43,7 @@ from apps.machines.serializers import (
 )
 from apps.labs.models import LabUserRFID
 from apps.labs.models import LabUser
-from apps.inventory.models import InventoryItem, InventoryMovement
+from apps.inventory.models import InventoryItem, InventoryMovement, InventoryMovementType
 from apps.inventory.notifications import maybe_notify_threshold_crossed
 from apps.users.notifications import notify_users
 from apps.users.models import UserNotificationType
@@ -419,7 +419,7 @@ class MachineReservationActionView(APIView):
                     item.save(update_fields=["quantity", "updated_by", "updated_at"])
                     InventoryMovement.objects.create(
                         item=item,
-                        type=InventoryMovement.MovementType.OUT,
+                        type=InventoryMovementType.OUT,
                         quantity=material.quantity,
                         note="Reserved via machine booking approval",
                         reference=f"machine_reservation:{reservation.pk}",
