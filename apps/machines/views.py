@@ -563,7 +563,7 @@ class MachineConsumeView(APIView):
         parsed = iot_service.parse_user_rfid(user_rfid)
         tried = iot_service.rfid_uid_candidates(user_rfid)
         try:
-            rfid = iot_service.resolve_rfid_card(lab, user_rfid)
+            rfid = iot_service.resolve_rfid_card(lab, user_rfid, machine=machine)
         except ValueError as exc:
             return iot_service.iot_error(str(exc), status.HTTP_404_NOT_FOUND)
         except LabUserRFID.DoesNotExist:

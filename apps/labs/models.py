@@ -90,7 +90,7 @@ class LabUserRFID(AuditedModel):
     """
     Physical RFID card assignment.
     One active card per lab user (enforced by partial unique index).
-    One card cannot be assigned to multiple users (enforced by second partial unique index).
+    The same UID may be registered for other members or other labs (shared physical cards).
     """
 
     lab_user = models.ForeignKey(LabUser, on_delete=models.CASCADE, related_name="rfid_cards")
@@ -104,11 +104,6 @@ class LabUserRFID(AuditedModel):
             models.UniqueConstraint(
                 fields=["lab_user"],
                 name="uniq_active_rfid_per_lab_user",
-                condition=models.Q(deleted_at__isnull=True),
-            ),
-            models.UniqueConstraint(
-                fields=["rfid_uid"],
-                name="uniq_active_rfid_uid",
                 condition=models.Q(deleted_at__isnull=True),
             ),
         ]

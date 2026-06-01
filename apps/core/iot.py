@@ -106,47 +106,63 @@ def get_machine_by_api_key(machine_api_key: str) -> Machine:
     )
 
 
-def resolve_rfid_card(lab: Lab, user_rfid: str) -> LabUserRFID:
+def _rfid_matches_in_lab(lab: Lab, uid: str) -> list[LabUserRFID]:
+    return list(
+        LabUserRFID.objects.select_related("lab_user__user", "lab_user__lab")
+        .filter(
+            rfid_uid__iexact=uid,
+            deleted_at__isnull=True,
+            lab_user__lab=lab,
+            lab_user__deleted_at__isnull=True,
+        )
+    )
+
+
+def resolve_rfid_card(
+    lab: Lab,
+    user_rfid: str,
+    *,
+    machine: Optional[Machine] = None,
+) -> LabUserRFID:
     """
     Find RFID for this lab only (machine.lab).
-    Raises LabUserRFID.DoesNotExist if missing.
-    Raises ValueError with a clear message if the card exists in another lab.
-    """
+    The same UID may exist on multiple members; prefer one with an active booking at ``machine``.
+  """
     candidates = rfid_uid_candidates(user_rfid)
     if not candidates:
         raise LabUserRFID.DoesNotExist
 
     for uid in candidates:
-        match = (
-            LabUserRFID.objects.select_related("lab_user__user", "lab_user__lab")
-            .filter(
-                rfid_uid__iexact=uid,
-                deleted_at__isnull=True,
-                lab_user__lab=lab,
-                lab_user__deleted_at__isnull=True,
-            )
-            .first()
-        )
-        if match:
-            return match
+        matches = _rfid_matches_in_lab(lab, uid)
+        if not matches:
+            continue
+        if len(matches) == 1:
+            return matches[0]
 
-    for uid in candidates:
-        elsewhere = (
-            LabUserRFID.objects.select_related("lab_user__lab")
-            .filter(
-                rfid_uid__iexact=uid,
-                deleted_at__isnull=True,
-                lab_user__deleted_at__isnull=True,
+        if machine is not None:
+            moment = timezone.now()
+            for match in matches:
+                if find_active_approved_reservation(
+                    machine,
+                    match.lab_user.user,
+                    moment=moment,
+                ):
+                    return match
+
+        names = ", ".join(
+            sorted(
+                {
+                    m.lab_user.user.get_full_name() or m.lab_user.user.email
+                    for m in matches
+                }
             )
-            .first()
         )
-        if elsewhere:
-            other_lab = elsewhere.lab_user.lab
-            raise ValueError(
-                f"RFID '{uid}' is registered in lab '{other_lab.name}' (id={other_lab.pk}), "
-                f"but this machine belongs to lab '{lab.name}' (id={lab.pk}). "
-                f"Open lab '{lab.name}' → Users → Manage card and add the same UID there."
-            )
+        raise ValueError(
+            f"RFID '{uid}' is registered to multiple members in lab '{lab.name}' ({names}). "
+            "Only one member should hold this card in this lab, or the member with the active "
+            "booking must tap during their slot."
+        )
+
     raise LabUserRFID.DoesNotExist
 
 
