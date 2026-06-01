@@ -39,6 +39,7 @@ from apps.machines.serializers import (
     MachineReservationActionSerializer,
     MachineReservationConsumeDashboardSerializer,
     MachineConsumeSerializer,
+    MachineProvisionSerializer,
 )
 from apps.labs.models import LabUserRFID
 from apps.labs.models import LabUser
@@ -109,6 +110,31 @@ def _user_can_manage_lab_iot(user, lab) -> bool:
     from apps.labs.services import user_can_manage_lab
 
     return user_can_manage_lab(user, lab)
+
+
+def _user_is_org_admin(user, organisation_id: int) -> bool:
+    from apps.organisations.models import OrganisationUser
+
+    return OrganisationUser.objects.filter(
+        organisation_id=organisation_id,
+        user=user,
+        is_admin=True,
+        deleted_at__isnull=True,
+    ).exists()
+
+
+def _user_can_view_lab_machine(user, lab) -> bool:
+    if _user_is_org_admin(user, lab.organisation_id):
+        return True
+    if _user_can_manage_lab_iot(user, lab):
+        return True
+    from apps.labs.models import LabUser
+
+    return LabUser.objects.filter(
+        lab=lab,
+        user=user,
+        deleted_at__isnull=True,
+    ).exists()
 
 
 @extend_schema(tags=["Machines"])
@@ -476,6 +502,8 @@ class MachineConsumeView(APIView):
                 status.HTTP_404_NOT_FOUND,
             )
 
+        iot_service.touch_machine_iot_seen(machine)
+
         lab = machine.lab
         parsed = iot_service.parse_user_rfid(user_rfid)
         tried = iot_service.rfid_uid_candidates(user_rfid)
@@ -553,12 +581,42 @@ class MachineStatusIoTView(APIView):
         except Machine.DoesNotExist:
             return iot_service.iot_error("Machine not found.", status.HTTP_404_NOT_FOUND)
 
+        iot_service.touch_machine_iot_seen(machine)
         return iot_service.iot_success([{"status": machine.status}])
 
 
+@extend_schema(tags=["IoT - Machines"])
+class MachineProvisionView(APIView):
+    """
+    ESP32 first-time provisioning: installer enters setup code from machine label.
+    Returns machine API key and endpoint paths (no lab key).
+    """
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = MachineProvisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            machine = iot_service.get_machine_by_setup_code(
+                serializer.validated_data["setup_code"]
+            )
+        except Machine.DoesNotExist:
+            return iot_service.iot_error(
+                "Invalid setup code. Use the code on the reader label from MIS.",
+                status.HTTP_404_NOT_FOUND,
+            )
+
+        config = iot_service.build_firmware_config(
+            api_base_url=iot_service.resolve_public_api_base_url(request),
+            machine=machine,
+        )
+        return iot_service.iot_success(config)
+
+
 @extend_schema(tags=["Machines - IoT"])
-class MachineIoTFirmwareConfigView(APIView):
-    """Return ESP32 configuration for a machine (JWT; managers/admins only)."""
+class MachineIoTDeviceView(APIView):
+    """Reader link status for lab staff (no API keys)."""
 
     permission_classes = [IsAuthenticatedWithJWT]
 
@@ -569,17 +627,83 @@ class MachineIoTFirmwareConfigView(APIView):
             lab_id=lab_id,
             deleted_at__isnull=True,
         )
-        if not _user_can_manage_lab_iot(request.user, machine.lab):
+        if not _user_can_view_lab_machine(request.user, machine.lab):
             return Response(
-                {"error": True, "message": "Only lab managers or org admins can view IoT config."},
+                {"error": True, "message": "You do not have access to this machine."},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        base = request.build_absolute_uri("/api/v1/")
+        return Response(
+            {
+                "error": False,
+                "data": iot_service.build_device_status_payload(machine),
+            }
+        )
+
+
+@extend_schema(tags=["Machines - IoT"])
+class MachineIoTInstallView(APIView):
+    """One-time installer sticker: setup code only (organisation admin)."""
+
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def get(self, request, lab_id, machine_id):
+        machine = get_object_or_404(
+            Machine.objects.select_related("lab"),
+            pk=machine_id,
+            lab_id=lab_id,
+            deleted_at__isnull=True,
+        )
+        if not _user_is_org_admin(request.user, machine.lab.organisation_id):
+            return Response(
+                {
+                    "error": True,
+                    "message": "Only organisation admins can view installer setup codes.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return Response(
+            {
+                "error": False,
+                "data": {
+                    "setup_code": machine.setup_code,
+                    "machine_name": machine.name,
+                    "api_url": iot_service.resolve_public_api_base_url(request),
+                    "instructions": (
+                        "Print this code on the reader label. Installer enters WiFi + setup code "
+                        "in the device setup page once. Lab managers only approve bookings; "
+                        "students tap RFID at the machine."
+                    ),
+                },
+            }
+        )
+
+
+@extend_schema(tags=["Machines - IoT"])
+class MachineIoTFirmwareConfigView(APIView):
+    """Legacy: full firmware JSON (organisation admin only — use setup code for new installs)."""
+
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def get(self, request, lab_id, machine_id):
+        machine = get_object_or_404(
+            Machine.objects.select_related("lab"),
+            pk=machine_id,
+            lab_id=lab_id,
+            deleted_at__isnull=True,
+        )
+        if not _user_is_org_admin(request.user, machine.lab.organisation_id):
+            return Response(
+                {
+                    "error": True,
+                    "message": "Use Machine reader status. Installer setup is org-admin only.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
         return Response(
             {
                 "error": False,
                 "data": iot_service.build_firmware_config(
-                    api_base_url=base,
+                    api_base_url=iot_service.resolve_public_api_base_url(request),
                     machine=machine,
                 ),
             }

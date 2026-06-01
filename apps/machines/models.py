@@ -5,8 +5,11 @@ Machines domain models:
   - MachineLog (immutable status audit trail)
   - MachineReservation (scheduling)
 """
+import secrets
 import uuid
+
 from django.db import models
+
 from apps.core.models import AuditedModel
 
 
@@ -51,6 +54,18 @@ class Machine(AuditedModel):
         editable=False,
         help_text="Machine's own API key for IoT endpoint authentication.",
     )
+    setup_code = models.CharField(
+        max_length=12,
+        unique=True,
+        blank=True,
+        db_index=True,
+        help_text="One-time installer code for ESP32 provisioning (not shown to lab managers).",
+    )
+    last_iot_seen_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Last successful IoT status poll or card consume from the reader.",
+    )
     model_number = models.CharField(max_length=100, null=True, blank=True)
     serial_number = models.CharField(max_length=100, null=True, blank=True)
     purchased_at = models.DateField(null=True, blank=True)
@@ -70,8 +85,22 @@ class Machine(AuditedModel):
             ),
         ]
 
+    def save(self, *args, **kwargs):
+        if not self.setup_code:
+            self.setup_code = generate_machine_setup_code()
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.name} ({self.status})"
+
+
+def generate_machine_setup_code() -> str:
+    """Short code printed on the reader label — not the machine API key."""
+    for _ in range(32):
+        code = secrets.token_hex(4).upper()
+        if not Machine.objects.filter(setup_code=code).exists():
+            return code
+    raise RuntimeError("Could not generate unique machine setup code")
 
 
 class MachineAttribute(AuditedModel):

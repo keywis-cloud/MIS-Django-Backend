@@ -139,6 +139,12 @@ class MachineReservationConsumeDashboardSerializer(serializers.Serializer):
 # ---- IoT Endpoint Serializers ----
 # These match the RFID box firmware API contract exactly.
 
+class MachineProvisionSerializer(serializers.Serializer):
+    """ESP32 first-time link: setup code from label → full firmware config."""
+
+    setup_code = serializers.CharField(max_length=12)
+
+
 class MachineConsumeSerializer(serializers.Serializer):
     """
     POST body for /api/v1/machines/iot/consume/ (machine API key only).

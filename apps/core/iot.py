@@ -303,12 +303,44 @@ def toggle_machine_for_rfid(
 
 
 def regenerate_machine_api_key(machine: Machine) -> str:
+    from apps.machines.models import generate_machine_setup_code
+
     old_key = machine.api_key
     machine.api_key = str(uuid.uuid4())
-    machine.save(update_fields=["api_key", "updated_at"])
+    machine.setup_code = generate_machine_setup_code()
+    machine.save(update_fields=["api_key", "setup_code", "updated_at"])
     cache.delete(f"machine_api_key:{old_key}")
     cache.delete(f"machine_api_key:{machine.api_key}")
     return machine.api_key
+
+
+def get_machine_by_setup_code(setup_code: str) -> Machine:
+    code = setup_code.strip().upper()
+    if not code:
+        raise Machine.DoesNotExist
+    return Machine.objects.select_related("lab").get(
+        setup_code__iexact=code,
+        deleted_at__isnull=True,
+    )
+
+
+def touch_machine_iot_seen(machine: Machine) -> None:
+    now = timezone.now()
+    Machine.objects.filter(pk=machine.pk).update(last_iot_seen_at=now)
+    machine.last_iot_seen_at = now
+
+
+def resolve_public_api_base_url(request=None) -> str:
+    """Stable API base for firmware provisioning (env override on Render)."""
+    from django.conf import settings
+
+    configured = getattr(settings, "MIS_PUBLIC_API_BASE_URL", "") or ""
+    configured = configured.strip()
+    if configured:
+        return configured if configured.endswith("/") else f"{configured}/"
+    if request is not None:
+        return request.build_absolute_uri("/api/v1/")
+    return "https://technoventor-mis-django-backend.onrender.com/api/v1/"
 
 
 def build_firmware_config(*, api_base_url: str, machine: Machine) -> dict:
@@ -319,4 +351,19 @@ def build_firmware_config(*, api_base_url: str, machine: Machine) -> dict:
         "consumeMachine": "machines/iot/consume/",
         "machineStatus": "machines/iot/status/",
         "machineApiKey": machine.api_key,
+    }
+
+
+def build_device_status_payload(machine: Machine) -> dict:
+    linked = False
+    if machine.last_iot_seen_at:
+        linked = (timezone.now() - machine.last_iot_seen_at).total_seconds() < 300
+    return {
+        "machine_id": machine.pk,
+        "machine_name": machine.name,
+        "linked": linked,
+        "last_iot_seen_at": (
+            machine.last_iot_seen_at.isoformat() if machine.last_iot_seen_at else None
+        ),
+        "reader_ready": bool(machine.setup_code),
     }

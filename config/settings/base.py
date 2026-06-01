@@ -217,3 +217,6 @@ SPECTACULAR_SETTINGS = {
 
 # CORS headers
 CORS_ALLOW_ALL_ORIGINS = True  # Adjusted in development/production settings
+
+# Public API base for ESP32 provisioning (e.g. https://your-api.onrender.com/api/v1/)
+MIS_PUBLIC_API_BASE_URL = env("MIS_PUBLIC_API_BASE_URL", default="")

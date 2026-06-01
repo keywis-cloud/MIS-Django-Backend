@@ -13,6 +13,9 @@ from apps.machines.views import (
     UserMachineReservationListView,
     MachineConsumeView,
     MachineStatusIoTView,
+    MachineProvisionView,
+    MachineIoTDeviceView,
+    MachineIoTInstallView,
     MachineIoTFirmwareConfigView,
     MachineAttributeUpdateView,
 )
@@ -29,6 +32,16 @@ urlpatterns = [
         MachineIoTFirmwareConfigView.as_view(),
         name="machine-iot-config",
     ),
+    path(
+        "labs/<int:lab_id>/<int:machine_id>/iot-device/",
+        MachineIoTDeviceView.as_view(),
+        name="machine-iot-device",
+    ),
+    path(
+        "labs/<int:lab_id>/<int:machine_id>/iot-install/",
+        MachineIoTInstallView.as_view(),
+        name="machine-iot-install",
+    ),
     path("labs/<int:lab_id>/<int:machine_id>/status/", MachineStatusView.as_view(), name="machine-status-update"),
     path("labs/<int:lab_id>/<int:machine_id>/logs/", MachineLogListView.as_view(), name="machine-logs"),
     path("labs/<int:lab_id>/<int:machine_id>/attributes/", MachineAttributeUpdateView.as_view(), name="machine-attributes-update"),
@@ -42,6 +55,7 @@ urlpatterns = [
     # IoT endpoints (machine API key only — no lab API key on hardware)
     #   POST .../iot/consume/  body: machine_api_key, user_rfid
     #   GET  .../iot/status/?machineApiKey=<uuid>
+    path("iot/provision/", MachineProvisionView.as_view(), name="iot-provision"),
     path("iot/consume/", MachineConsumeView.as_view(), name="iot-consume"),
     path("iot/status/", MachineStatusIoTView.as_view(), name="iot-status"),
 ]
