@@ -73,11 +73,11 @@ def _filter_reservations_by_range(queryset, request):
     return qs.order_by("booked_from")
 
 
-def _user_is_org_admin(user, lab: Lab) -> bool:
+def _user_is_org_admin(user, organisation_id: int) -> bool:
     from apps.organisations.models import OrganisationUser
 
     return OrganisationUser.objects.filter(
-        organisation=lab.organisation,
+        organisation_id=organisation_id,
         user=user,
         is_admin=True,
         deleted_at__isnull=True,
@@ -102,7 +102,7 @@ class MachineListCreateView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         from apps.labs.models import Lab
         lab = get_object_or_404(Lab, pk=self.kwargs["lab_id"], deleted_at__isnull=True)
-        if not (_user_is_org_admin(self.request.user, lab) or user_can_manage_lab(self.request.user, lab)):
+        if not (_user_is_org_admin(self.request.user, lab.organisation_id) or user_can_manage_lab(self.request.user, lab)):
             raise PermissionDenied(
                 "Lab manager or organisation admin access required to register machines."
             )
@@ -152,15 +152,6 @@ def _user_can_manage_lab_iot(user, lab) -> bool:
     return user_can_manage_lab(user, lab)
 
 
-def _user_is_org_admin(user, organisation_id: int) -> bool:
-    from apps.organisations.models import OrganisationUser
-
-    return OrganisationUser.objects.filter(
-        organisation_id=organisation_id,
-        user=user,
-        is_admin=True,
-        deleted_at__isnull=True,
-    ).exists()
 
 
 def _user_can_view_lab_machine(user, lab) -> bool:
@@ -351,7 +342,7 @@ class LabMachineReservationCalendarView(generics.ListAPIView):
     def get_queryset(self):
         lab = get_object_or_404(Lab, pk=self.kwargs["lab_id"], deleted_at__isnull=True)
         user = self.request.user
-        if not (_user_is_org_admin(user, lab) or user_can_manage_lab(user, lab)):
+        if not (_user_is_org_admin(user, lab.organisation_id) or user_can_manage_lab(user, lab)):
             raise PermissionDenied("Lab manager or organisation admin access required.")
         qs = MachineReservation.objects.filter(
             machine__lab=lab,
