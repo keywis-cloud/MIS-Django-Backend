@@ -458,16 +458,19 @@ class MachineReservationActionView(APIView):
             if serializer.validated_data.get("notes"):
                 reservation.notes = serializer.validated_data["notes"]
             reservation.updated_by = request.user
-            reservation.save(
-                update_fields=[
-                    "status",
-                    "notes",
-                    "updated_by",
-                    "updated_at",
-                    "approved_by",
-                    "approved_at",
-                ]
-            )
+            
+            # Build update_fields list based on action
+            update_fields = [
+                "status",
+                "updated_by",
+                "updated_at",
+            ]
+            if serializer.validated_data.get("notes"):
+                update_fields.append("notes")
+            if action == "approve":
+                update_fields.extend(["approved_by", "approved_at"])
+            
+            reservation.save(update_fields=update_fields)
 
         actor_name = request.user.get_full_name() or request.user.email
         if action == "approve":
