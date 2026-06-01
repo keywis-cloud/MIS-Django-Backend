@@ -70,6 +70,9 @@ def validate_reservation_times(lab: Lab, booked_from: datetime, booked_till: dat
     if start_utc >= end_utc:
         raise serializers.ValidationError("End time must be after start time.")
 
+    if start_utc < timezone.now():
+        raise serializers.ValidationError("Cannot book a slot in the past.")
+
     start = _to_lab_local(booked_from, lab)
     end = _to_lab_local(booked_till, lab)
 

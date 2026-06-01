@@ -3,8 +3,11 @@ from apps.organisations.models import (
     Organisation,
     OrganisationUser,
     OrganisationInvite,
+    OrganisationInviteStatus,
     OrganisationJoinRequest,
 )
+from apps.labs.models import Lab
+from apps.iam.models import Role
 from apps.users.serializers import UserSerializer
 
 
@@ -63,9 +66,53 @@ class OrganisationInviteSerializer(serializers.ModelSerializer):
 
 
 class OrganisationInviteCreateSerializer(serializers.ModelSerializer):
+    lab = serializers.PrimaryKeyRelatedField(queryset=Lab.objects.none())
+    role = serializers.PrimaryKeyRelatedField(queryset=Role.objects.none())
+
     class Meta:
         model = OrganisationInvite
         fields = ["email", "lab", "role"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        org_id = self.context.get("org_id")
+        if org_id:
+            self.fields["lab"].queryset = Lab.objects.filter(
+                organisation_id=org_id,
+                deleted_at__isnull=True,
+            )
+            self.fields["role"].queryset = Role.objects.filter(organisation_id=org_id)
+
+    def validate(self, attrs):
+        if not attrs.get("lab"):
+            raise serializers.ValidationError({"lab": "Lab is required when sending an invitation."})
+        if not attrs.get("role"):
+            raise serializers.ValidationError({"role": "Role is required when sending an invitation."})
+        return attrs
+
+
+class OrganisationInviteUpdateSerializer(serializers.ModelSerializer):
+    lab = serializers.PrimaryKeyRelatedField(queryset=Lab.objects.none())
+    role = serializers.PrimaryKeyRelatedField(queryset=Role.objects.none())
+
+    class Meta:
+        model = OrganisationInvite
+        fields = ["lab", "role"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        org_id = self.context.get("org_id")
+        if org_id:
+            self.fields["lab"].queryset = Lab.objects.filter(
+                organisation_id=org_id,
+                deleted_at__isnull=True,
+            )
+            self.fields["role"].queryset = Role.objects.filter(organisation_id=org_id)
+
+    def validate(self, attrs):
+        if self.instance.status != OrganisationInviteStatus.PENDING:
+            raise serializers.ValidationError("Only pending invitations can be updated.")
+        return attrs
 
 
 class OrganisationJoinRequestSerializer(serializers.ModelSerializer):

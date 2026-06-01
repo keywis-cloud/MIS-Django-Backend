@@ -3,7 +3,9 @@ from apps.organisations.views import (
     OrganisationListCreateView,
     OrganisationDetailView,
     OrganisationMemberListView,
+    OrganisationMemberDetailView,
     OrganisationInviteListCreateView,
+    OrganisationInviteDetailView,
     AcceptInviteView,
     JoinRequestListCreateView,
     JoinRequestApproveView,
@@ -19,9 +21,11 @@ urlpatterns = [
 
     # Members
     path("<int:org_id>/members/", OrganisationMemberListView.as_view(), name="org-members"),
+    path("<int:org_id>/members/<int:pk>/", OrganisationMemberDetailView.as_view(), name="org-member-detail"),
 
     # Invites
     path("<int:org_id>/invites/", OrganisationInviteListCreateView.as_view(), name="org-invites"),
+    path("<int:org_id>/invites/<int:pk>/", OrganisationInviteDetailView.as_view(), name="org-invite-detail"),
     path("invites/<uuid:token>/accept/", AcceptInviteView.as_view(), name="accept-invite"),
 
     # Join requests

@@ -5,6 +5,7 @@ Endpoints follow: /api/v1/organisations/
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema
@@ -24,6 +25,7 @@ from apps.organisations.serializers import (
     OrganisationUserSerializer,
     OrganisationInviteSerializer,
     OrganisationInviteCreateSerializer,
+    OrganisationInviteUpdateSerializer,
     OrganisationJoinRequestSerializer,
 )
 from apps.users.models import User
@@ -92,7 +94,26 @@ class OrganisationMemberListView(generics.ListAPIView):
     def get_queryset(self):
         return OrganisationUser.objects.filter(
             organisation_id=self.kwargs["org_id"],
+            deleted_at__isnull=True,
         ).select_related("user")
+
+
+@extend_schema(tags=["Organisations"])
+class OrganisationMemberDetailView(generics.DestroyAPIView):
+    """Remove a member from the organisation (org admin only)."""
+    permission_classes = [IsAuthenticatedWithJWT, IsOrgAdmin]
+    serializer_class = OrganisationUserSerializer
+
+    def get_queryset(self):
+        return OrganisationUser.objects.filter(
+            organisation_id=self.kwargs["org_id"],
+            deleted_at__isnull=True,
+        )
+
+    def perform_destroy(self, instance):
+        if instance.user_id == self.request.user.id:
+            raise ValidationError("You cannot remove your own membership.")
+        instance.soft_delete(deleted_by=self.request.user)
 
 
 @extend_schema(tags=["Organisations"])
@@ -110,6 +131,11 @@ class OrganisationInviteListCreateView(generics.ListCreateAPIView):
             organisation_id=self.kwargs["org_id"],
         )
 
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["org_id"] = self.kwargs["org_id"]
+        return context
+
     def perform_create(self, serializer):
         org = get_object_or_404(Organisation, pk=self.kwargs["org_id"])
         from datetime import timedelta
@@ -119,6 +145,31 @@ class OrganisationInviteListCreateView(generics.ListCreateAPIView):
             created_by=self.request.user,
             expires_at=timezone.now() + timedelta(days=7),
         )
+
+
+@extend_schema(tags=["Organisations"])
+class OrganisationInviteDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """Update or revoke a pending organisation invite."""
+    permission_classes = [IsAuthenticatedWithJWT, IsOrgAdmin]
+
+    def get_serializer_class(self):
+        if self.request.method in ("PUT", "PATCH"):
+            return OrganisationInviteUpdateSerializer
+        return OrganisationInviteSerializer
+
+    def get_queryset(self):
+        return OrganisationInvite.objects.filter(organisation_id=self.kwargs["org_id"])
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["org_id"] = self.kwargs["org_id"]
+        return context
+
+    def perform_destroy(self, instance):
+        if instance.status != OrganisationInviteStatus.PENDING:
+            raise ValidationError("Only pending invitations can be revoked.")
+        instance.status = OrganisationInviteStatus.REVOKED
+        instance.save(update_fields=["status"])
 
 
 @extend_schema(tags=["Organisations"])
