@@ -3,6 +3,7 @@ from apps.inventory.views import (
     CartCheckoutView, CartItemDeleteView, CartListUpsertView,
     CategoryListCreateView, CategoryDetailView,
     UnitListCreateView, UnitDetailView,
+    UnitConversionListCreateView, UnitConversionDetailView,
     InventoryItemListCreateView, InventoryItemDetailView,
     StockAdjustView, MovementListView,
 )
@@ -17,6 +18,16 @@ urlpatterns = [
     # Units
     path("labs/<int:lab_id>/units/", UnitListCreateView.as_view(), name="unit-list"),
     path("labs/<int:lab_id>/units/<int:pk>/", UnitDetailView.as_view(), name="unit-detail"),
+    path(
+        "labs/<int:lab_id>/unit-conversions/",
+        UnitConversionListCreateView.as_view(),
+        name="unit-conversion-list",
+    ),
+    path(
+        "labs/<int:lab_id>/unit-conversions/<int:pk>/",
+        UnitConversionDetailView.as_view(),
+        name="unit-conversion-detail",
+    ),
 
     # Items
     path("labs/<int:lab_id>/items/", InventoryItemListCreateView.as_view(), name="item-list"),

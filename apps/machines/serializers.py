@@ -9,6 +9,7 @@ from apps.machines.models import (
 )
 from apps.inventory.models import InventoryItem
 from apps.inventory.booking_availability import available_quantity_for_booking
+from apps.inventory.unit_conversion import convert_to_stock_unit
 
 
 class MachineAttributeSerializer(serializers.ModelSerializer):
@@ -88,16 +89,28 @@ class MachineReservationSerializer(serializers.ModelSerializer):
 
     def get_material_details(self, obj):
         details = []
-        for entry in obj.materials.select_related("inventory_item", "inventory_item__unit"):
+        for entry in obj.materials.select_related(
+            "inventory_item", "inventory_item__unit", "requested_unit"
+        ):
             item = entry.inventory_item
-            unit_symbol = item.unit.symbol if item.unit else ""
+            stock_symbol = item.unit.symbol if item.unit else ""
+            req_qty = entry.requested_quantity if entry.requested_quantity is not None else entry.quantity
+            req_symbol = (
+                entry.requested_unit.symbol
+                if entry.requested_unit
+                else stock_symbol
+            )
             details.append(
                 {
                     "item_id": entry.inventory_item_id,
                     "item_name": item.name,
                     "quantity": entry.quantity,
-                    "unit_symbol": unit_symbol,
+                    "unit_symbol": stock_symbol,
                     "unit_name": item.unit.name if item.unit else None,
+                    "requested_quantity": req_qty,
+                    "requested_unit_symbol": req_symbol,
+                    "stock_quantity": entry.quantity,
+                    "stock_unit_symbol": stock_symbol,
                     "on_hand_quantity": item.quantity,
                     "available_quantity": available_quantity_for_booking(item)
                     + entry.quantity,
@@ -138,45 +151,65 @@ class MachineReservationSerializer(serializers.ModelSerializer):
         machine = self.context.get("machine")
         if machine and not lab:
             lab = machine.lab
+        if not lab:
+            raise serializers.ValidationError("Lab context is required for materials.")
         exclude_id = self.context.get("exclude_reservation_id")
+
+        normalized = []
+        seen_items = set()
 
         for entry in value:
             if "item_id" not in entry or "quantity" not in entry:
-                raise serializers.ValidationError("Each material must include item_id and quantity.")
-            qty = entry["quantity"]
-            if qty <= 0:
+                raise serializers.ValidationError(
+                    "Each material must include item_id and quantity."
+                )
+            item_id = int(entry["item_id"])
+            if item_id in seen_items:
+                raise serializers.ValidationError(
+                    "Duplicate material lines for the same item are not allowed."
+                )
+            seen_items.add(item_id)
+
+            requested_qty = entry["quantity"]
+            if requested_qty <= 0:
                 raise serializers.ValidationError("Material quantity must be greater than zero.")
 
-            item_qs = InventoryItem.objects.select_related("unit").filter(
-                pk=entry["item_id"],
-                is_active=True,
-                deleted_at__isnull=True,
+            item = (
+                InventoryItem.objects.select_related("unit")
+                .filter(pk=item_id, lab=lab, is_active=True, deleted_at__isnull=True)
+                .first()
             )
-            if lab:
-                item_qs = item_qs.filter(lab=lab)
-            item = item_qs.first()
             if not item:
                 raise serializers.ValidationError(
-                    f"Inventory item {entry['item_id']} is not available in this lab."
+                    f"Inventory item {item_id} is not available in this lab."
                 )
 
-            from apps.inventory.booking_availability import (
-                available_quantity_for_booking,
-                pending_reserved_quantity,
+            unit_id = int(entry.get("unit_id") or item.unit_id)
+            try:
+                stock_qty = convert_to_stock_unit(
+                    requested_qty, unit_id, item.unit_id, lab_id=lab.id
+                )
+            except Exception as exc:
+                raise serializers.ValidationError(str(exc)) from exc
+
+            available = available_quantity_for_booking(
+                item, exclude_reservation_id=exclude_id
             )
-
-            available = available_quantity_for_booking(item)
-            if exclude_id is not None:
-                pending = pending_reserved_quantity(item.pk, exclude_reservation_id=exclude_id)
-                available = item.quantity - pending
-
-            if qty > available:
+            if stock_qty > available:
                 unit = item.unit.symbol if item.unit else "units"
                 raise serializers.ValidationError(
-                    f"Only {available} {unit} of {item.name} available "
-                    f"({item.quantity} on hand, {item.quantity - available} pending approval)."
+                    f"Only {available} {unit} of {item.name} available after pending requests."
                 )
-        return value
+
+            normalized.append(
+                {
+                    "item_id": item.pk,
+                    "quantity": stock_qty,
+                    "requested_quantity": requested_qty,
+                    "requested_unit_id": unit_id,
+                }
+            )
+        return normalized
 
 
 class MachineReservationActionSerializer(serializers.Serializer):

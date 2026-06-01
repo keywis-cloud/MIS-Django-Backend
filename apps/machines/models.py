@@ -215,7 +215,25 @@ class MachineReservationMaterial(AuditedModel):
         on_delete=models.PROTECT,
         related_name="reservation_materials",
     )
-    quantity = models.DecimalField(max_digits=12, decimal_places=4)
+    quantity = models.DecimalField(
+        max_digits=12,
+        decimal_places=4,
+        help_text="Quantity in the inventory item's stock unit.",
+    )
+    requested_quantity = models.DecimalField(
+        max_digits=12,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        help_text="Quantity entered by the requester (may differ unit).",
+    )
+    requested_unit = models.ForeignKey(
+        "inventory.ItemUnit",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="reservation_material_requests",
+    )
 
     class Meta:
         db_table = "machine_reservation_materials"

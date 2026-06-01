@@ -2,7 +2,13 @@ from decimal import Decimal
 from rest_framework import serializers
 from django.db import transaction
 from apps.inventory.models import (
-    CartItem, ItemCategory, ItemUnit, InventoryItem, ItemAttribute, InventoryMovement
+    CartItem,
+    ItemCategory,
+    ItemUnit,
+    ItemUnitConversion,
+    InventoryItem,
+    ItemAttribute,
+    InventoryMovement,
 )
 
 
@@ -32,6 +38,41 @@ class ItemUnitCreateSerializer(serializers.ModelSerializer):
         fields = ["name", "symbol"]
 
 
+class ItemUnitConversionSerializer(serializers.ModelSerializer):
+    from_unit_symbol = serializers.CharField(source="from_unit.symbol", read_only=True)
+    to_unit_symbol = serializers.CharField(source="to_unit.symbol", read_only=True)
+
+    class Meta:
+        model = ItemUnitConversion
+        fields = [
+            "id",
+            "lab",
+            "from_unit",
+            "to_unit",
+            "from_unit_symbol",
+            "to_unit_symbol",
+            "factor",
+            "created_at",
+        ]
+        read_only_fields = ["id", "lab", "created_at"]
+
+
+class ItemUnitConversionCreateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ItemUnitConversion
+        fields = ["from_unit", "to_unit", "factor"]
+
+    def validate(self, attrs):
+        lab = self.context.get("lab")
+        from_unit = attrs["from_unit"]
+        to_unit = attrs["to_unit"]
+        if from_unit.pk == to_unit.pk:
+            raise serializers.ValidationError("From and to units must be different.")
+        if lab and (from_unit.lab_id != lab.id or to_unit.lab_id != lab.id):
+            raise serializers.ValidationError("Units must belong to this lab.")
+        return attrs
+
+
 class ItemAttributeSerializer(serializers.ModelSerializer):
     class Meta:
         model = ItemAttribute
@@ -59,9 +100,9 @@ class InventoryItemSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "lab", "quantity", "created_at", "updated_at"]
 
     def get_pending_reserved(self, obj):
-        from apps.inventory.booking_availability import pending_reserved_quantity
+        from apps.inventory.booking_availability import total_pending_quantity
 
-        return pending_reserved_quantity(obj.pk)
+        return total_pending_quantity(obj.pk)
 
     def get_available_quantity(self, obj):
         from apps.inventory.booking_availability import available_quantity_for_booking

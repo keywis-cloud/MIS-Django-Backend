@@ -299,6 +299,8 @@ class MachineReservationListCreateView(generics.ListCreateAPIView):
                     machine_reservation=reservation,
                     inventory_item=item,
                     quantity=entry["quantity"],
+                    requested_quantity=entry.get("requested_quantity"),
+                    requested_unit_id=entry.get("requested_unit_id"),
                     created_by=self.request.user,
                 )
 
