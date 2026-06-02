@@ -1,12 +1,13 @@
 from apps.organisations.models import OrganisationInvite, OrganisationJoinRequest
 from apps.users.models import UserNotificationType
 from apps.users.notifications import notify_org_admins, notify_user_by_email, notify_users
+from apps.iam.role_labels import to_display_role_name
 
 
 def notify_org_invitation_created(invite: OrganisationInvite, *, inviter_name: str) -> None:
     org = invite.organisation
     lab_name = invite.lab.name if invite.lab else "All Labs"
-    role_name = invite.role.name if invite.role else "Member"
+    role_name = to_display_role_name(invite.role.name) if invite.role else "Member"
     notify_user_by_email(
         invite.email,
         title="Organisation invitation",

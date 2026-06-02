@@ -97,16 +97,16 @@ class Command(BaseCommand):
             if cn in all_perms:
                 RolePermission.objects.create(role=roles["Lab Manager"], permission=all_perms[cn])
 
-        # 3. Researcher Permissions
-        researcher_codenames = [
+        # 3. Student Permissions
+        student_codenames = [
             "inventory:read",
             "machines:read", "machines:reserve",
             "projects:read", "projects:order",
             "labs:read"
         ]
-        for cn in researcher_codenames:
+        for cn in student_codenames:
             if cn in all_perms:
-                RolePermission.objects.create(role=roles["Researcher"], permission=all_perms[cn])
+                RolePermission.objects.create(role=roles["Student"], permission=all_perms[cn])
 
         self.stdout.write("Successfully completed permission mappings.")
 
@@ -115,7 +115,7 @@ class Command(BaseCommand):
         user_profiles = [
             ("admin@technoventor.com", "Alex", "Admin"),
             ("manager@technoventor.com", "Sarah", "Manager"),
-            ("researcher@technoventor.com", "David", "Researcher"),
+            ("student@technoventor.com", "David", "Student"),
             ("viewer@technoventor.com", "Rohan", "Viewer")
         ]
         users = {}
@@ -138,14 +138,14 @@ class Command(BaseCommand):
         # Org Membership Mapping
         OrganisationUser.objects.create(organisation=org, user=users["admin@technoventor.com"], is_admin=True)
         OrganisationUser.objects.create(organisation=org, user=users["manager@technoventor.com"], is_admin=False)
-        OrganisationUser.objects.create(organisation=org, user=users["researcher@technoventor.com"], is_admin=False)
+        OrganisationUser.objects.create(organisation=org, user=users["student@technoventor.com"], is_admin=False)
         OrganisationUser.objects.create(organisation=org, user=users["viewer@technoventor.com"], is_admin=False)
 
         # Lab Membership Mapping with Scoped Roles
         LabUser.objects.create(lab=lab, user=users["admin@technoventor.com"], role=roles["Organisation Admin"])
         LabUser.objects.create(lab=lab, user=users["manager@technoventor.com"], role=roles["Lab Manager"])
-        LabUser.objects.create(lab=lab, user=users["researcher@technoventor.com"], role=roles["Researcher"])
-        LabUser.objects.create(lab=lab, user=users["viewer@technoventor.com"], role=roles["Researcher"])
+        LabUser.objects.create(lab=lab, user=users["student@technoventor.com"], role=roles["Student"])
+        LabUser.objects.create(lab=lab, user=users["viewer@technoventor.com"], role=roles["Student"])
 
     def run_security_audit(self, lab, users):
         self.stdout.write("\n------------------ EXECUTING live SECURITY ASSERTIONS ------------------")
@@ -171,10 +171,10 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.ERROR(msg))
                 raise AssertionError(f"Security Assertion failed for {user.email} -> {codename}")
 
-        # 1. Test RESEARCHER permissions (Reserve and read, no writing supplies)
-        assert_permission(users["researcher@technoventor.com"], "inventory:read", expected=True)
-        assert_permission(users["researcher@technoventor.com"], "machines:reserve", expected=True)
-        assert_permission(users["researcher@technoventor.com"], "inventory:write", expected=False)
+        # 1. Test STUDENT permissions (reserve and read, no writing supplies)
+        assert_permission(users["student@technoventor.com"], "inventory:read", expected=True)
+        assert_permission(users["student@technoventor.com"], "machines:reserve", expected=True)
+        assert_permission(users["student@technoventor.com"], "inventory:write", expected=False)
 
         # 2. Test LAB MANAGER permissions (Full writing control on lab)
         assert_permission(users["manager@technoventor.com"], "inventory:write", expected=True)

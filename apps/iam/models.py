@@ -1,6 +1,6 @@
 """
 IAM models: Roles, Permissions, RolePermissions.
-Roles are global system templates (Organisation Admin, Lab Manager, Researcher).
+Roles are global system templates (Organisation Admin, Lab Manager, Student).
 Permissions are globally seeded by the system.
 """
 from django.db import models

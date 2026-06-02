@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from apps.iam.models import Role, Permission
+from apps.iam.role_labels import to_display_role_name
 
 
 class PermissionSerializer(serializers.ModelSerializer):
@@ -9,6 +10,7 @@ class PermissionSerializer(serializers.ModelSerializer):
 
 
 class RoleSerializer(serializers.ModelSerializer):
+    name = serializers.SerializerMethodField()
     permissions = serializers.SerializerMethodField()
 
     class Meta:
@@ -19,4 +21,7 @@ class RoleSerializer(serializers.ModelSerializer):
     def get_permissions(self, obj):
         perms = Permission.objects.filter(role_permissions__role=obj)
         return PermissionSerializer(perms, many=True).data
+
+    def get_name(self, obj):
+        return to_display_role_name(obj.name)
 

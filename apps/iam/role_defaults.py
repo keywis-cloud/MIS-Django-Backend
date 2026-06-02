@@ -2,7 +2,7 @@
 
 from apps.iam.models import Permission
 
-RESEARCHER_CODENAMES = (
+STUDENT_CODENAMES = (
     "labs:read",
     "projects:read",
     "projects:write",
@@ -18,14 +18,15 @@ LAB_MANAGER_EXCLUDED_MODULES = ("BILLING", "SETTINGS", "INVENTORY")
 ROLE_PERMISSION_CODENAMES: dict[str, tuple[str, ...] | None] = {
     "Organisation Admin": None,
     "Lab Manager": None,
-    "Researcher": RESEARCHER_CODENAMES,
+    "Student": STUDENT_CODENAMES,
 }
 
 
 def normalize_role_name(role_name: str) -> str:
-    """Lab Member was retired; existing rows are treated as Researcher."""
-    if role_name.strip().lower() == "lab member":
-        return "Researcher"
+    """Normalize legacy/display variants to the canonical Student role."""
+    normalized = role_name.strip().lower()
+    if normalized in {"lab member", "researcher", "student"}:
+        return "Student"
     return role_name
 
 

@@ -24,6 +24,7 @@ from apps.labs.serializers import (
 from apps.labs.services import user_can_manage_lab
 from apps.organisations.models import OrganisationJoinRequest
 from apps.organisations.serializers import OrganisationJoinRequestSerializer
+from apps.iam.role_labels import to_display_role_name
 
 
 @extend_schema(tags=["Labs"])
@@ -168,7 +169,7 @@ class LabMyPermissionsView(APIView):
                 role_name = normalize_role_name(role_name)
                 if not codenames:
                     codenames = codenames_for_role_name(role_name)
-                elif role_name == "Researcher":
+                elif role_name == "Student":
                     codenames = codenames_for_role_name(role_name)
         else:
             codenames = []
@@ -179,7 +180,7 @@ class LabMyPermissionsView(APIView):
                 "error": False,
                 "data": {
                     "permissions": sorted(set(codenames)),
-                    "role_name": role_name,
+                    "role_name": to_display_role_name(role_name) if role_name else "",
                     "is_org_admin": is_org_admin,
                 },
             }

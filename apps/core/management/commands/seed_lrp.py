@@ -82,7 +82,7 @@ class Command(BaseCommand):
         plans_data = [
             {
                 "name": "Free Plan",
-                "description": "Standard trial tier for independent researchers and small labs.",
+                "description": "Standard trial tier for independent students and small labs.",
                 "amount": 0,
                 "billing_period": "monthly",
                 "entitlements": {

@@ -58,9 +58,9 @@ DEMO_USERS = [
         "last_name": "Manager",
     },
     {
-        "email": "researcher@technoventor.com",
+        "email": "student@technoventor.com",
         "first_name": "Project",
-        "last_name": "Researcher",
+        "last_name": "Student",
     },
     {
         "email": "member@technoventor.com",
@@ -110,7 +110,7 @@ class Command(BaseCommand):
         self.seed_machine(secondary_lab, project, users)
         self.seed_attendance(lab, users, roles)
         self.seed_additional_attendance(lab, users, roles)
-        self.seed_cart(lab, users["researcher@technoventor.com"], [inventory_item, *extra_inventory_items])
+        self.seed_cart(lab, users["student@technoventor.com"], [inventory_item, *extra_inventory_items])
         self.seed_billing(org, users["org.admin@technoventor.com"])
         self.seed_join_request(org, lab, users["join.request@technoventor.com"])
 
@@ -196,8 +196,8 @@ class Command(BaseCommand):
             "platform.admin@technoventor.com": "Organisation Admin",
             "org.admin@technoventor.com": "Organisation Admin",
             "lab.manager@technoventor.com": "Lab Manager",
-            "researcher@technoventor.com": "Researcher",
-            "member@technoventor.com": "Researcher",
+            "student@technoventor.com": "Student",
+            "member@technoventor.com": "Student",
         }
         for email, role_name in assignments.items():
             lab_user, _ = LabUser.objects.update_or_create(
@@ -234,7 +234,7 @@ class Command(BaseCommand):
             "platform.admin@technoventor.com": "Organisation Admin",
             "org.admin@technoventor.com": "Organisation Admin",
             "lab.manager@technoventor.com": "Lab Manager",
-            "researcher@technoventor.com": "Researcher",
+            "student@technoventor.com": "Student",
         }
         for email, role_name in assignments.items():
             lab_user, _ = LabUser.objects.update_or_create(
@@ -361,17 +361,17 @@ class Command(BaseCommand):
                 "priority": "high",
                 "status": "ACTIVE",
                 "start_date": date.today(),
-                "created_by": users["researcher@technoventor.com"],
+                "created_by": users["student@technoventor.com"],
             },
         )
         for email, is_owner in {
-            "researcher@technoventor.com": True,
+            "student@technoventor.com": True,
             "member@technoventor.com": False,
         }.items():
             ProjectUser.objects.update_or_create(
                 project=project,
                 user=users[email],
-                defaults={"is_owner": is_owner, "created_by": users["researcher@technoventor.com"]},
+                defaults={"is_owner": is_owner, "created_by": users["student@technoventor.com"]},
             )
         order, _ = ProjectOrder.objects.get_or_create(
             number="ORD-DEMO001",
@@ -379,7 +379,7 @@ class Command(BaseCommand):
                 "project": project,
                 "status": "NEW",
                 "notes": "Demo inventory order.",
-                "created_by": users["researcher@technoventor.com"],
+                "created_by": users["student@technoventor.com"],
             },
         )
         ProjectOrderLine.objects.get_or_create(
@@ -388,14 +388,14 @@ class Command(BaseCommand):
             defaults={
                 "quantity": Decimal("2"),
                 "unit_price": Decimal("1200"),
-                "created_by": users["researcher@technoventor.com"],
+                "created_by": users["student@technoventor.com"],
             },
         )
         return project
 
     def seed_additional_projects(self, lab, users, inventory_item):
         manager = users["lab.manager@technoventor.com"]
-        researcher = users["researcher@technoventor.com"]
+        student = users["student@technoventor.com"]
 
         active_project, _ = Project.objects.update_or_create(
             lab=lab,
@@ -410,7 +410,7 @@ class Command(BaseCommand):
         )
         ProjectUser.objects.update_or_create(
             project=active_project,
-            user=researcher,
+            user=student,
             defaults={"is_owner": True, "created_by": manager},
         )
 
@@ -422,13 +422,13 @@ class Command(BaseCommand):
                 "priority": "medium",
                 "status": "ACTIVE",
                 "start_date": date.today() - timedelta(days=5),
-                "created_by": researcher,
+                "created_by": student,
             },
         )
         ProjectUser.objects.update_or_create(
             project=planning_project,
             user=users["member@technoventor.com"],
-            defaults={"is_owner": False, "created_by": researcher},
+            defaults={"is_owner": False, "created_by": student},
         )
 
         approved_order, _ = ProjectOrder.objects.update_or_create(
@@ -437,7 +437,7 @@ class Command(BaseCommand):
                 "project": active_project,
                 "status": "APPROVED",
                 "notes": "Approved order for robotics prototype assembly.",
-                "created_by": researcher,
+                "created_by": student,
             },
         )
         ProjectOrderLine.objects.update_or_create(
@@ -446,7 +446,7 @@ class Command(BaseCommand):
             defaults={
                 "quantity": Decimal("4"),
                 "unit_price": Decimal("950"),
-                "created_by": researcher,
+                "created_by": student,
             },
         )
 
@@ -480,7 +480,7 @@ class Command(BaseCommand):
                 "booked_till": timezone.now() + timedelta(hours=4),
                 "status": "APPROVED",
                 "notes": "Demo reservation.",
-                "created_by": users["researcher@technoventor.com"],
+                "created_by": users["student@technoventor.com"],
             },
         )
         MachineReservation.objects.update_or_create(
@@ -500,7 +500,7 @@ class Command(BaseCommand):
         lab_user = LabUser.objects.get(
             lab=lab,
             user=users["member@technoventor.com"],
-            role=roles["Researcher"],
+            role=roles["Student"],
         )
         check_in = timezone.now() - timedelta(hours=3)
         UserAttendance.objects.update_or_create(
@@ -517,18 +517,18 @@ class Command(BaseCommand):
         )
 
     def seed_additional_attendance(self, lab, users, roles):
-        researcher_lab_user = LabUser.objects.get(
+        student_lab_user = LabUser.objects.get(
             lab=lab,
-            user=users["researcher@technoventor.com"],
-            role=roles["Researcher"],
+            user=users["student@technoventor.com"],
+            role=roles["Student"],
         )
         check_in = timezone.now() - timedelta(days=1, hours=2)
         UserAttendance.objects.update_or_create(
             lab=lab,
-            user=users["researcher@technoventor.com"],
+            user=users["student@technoventor.com"],
             check_in_at=check_in,
             defaults={
-                "lab_user": researcher_lab_user,
+                "lab_user": student_lab_user,
                 "check_out_at": check_in + timedelta(hours=3),
                 "status": AttendanceStatus.APPROVED,
                 "notes": "Approved attendance entry for analytics realism.",

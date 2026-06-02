@@ -3,6 +3,7 @@ from django.utils import timezone
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from apps.users.models import User, UserNotification
+from apps.iam.role_labels import to_display_role_name
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -61,7 +62,7 @@ class UserSerializer(serializers.ModelSerializer):
                 "organisation_id": membership.lab.organisation_id,
                 "organisation_name": membership.lab.organisation.name,
                 "role_id": membership.role_id,
-                "role_name": membership.role.name,
+                "role_name": to_display_role_name(membership.role.name),
                 "can_manage_inventory": membership.can_manage_inventory,
             }
             for membership in memberships

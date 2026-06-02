@@ -14,6 +14,7 @@ from apps.users.serializers import (
     CustomTokenObtainPairSerializer,
     UserNotificationSerializer,
 )
+from apps.iam.role_labels import to_display_role_name
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiTypes
@@ -134,7 +135,7 @@ class UserInvitationsView(APIView):
                 "id": invite.id,
                 "organisation_name": invite.organisation.name,
                 "lab_name": invite.lab.name if invite.lab else "All Labs",
-                "role_name": invite.role.name if invite.role else "Member",
+                "role_name": to_display_role_name(invite.role.name) if invite.role else "Member",
                 "can_manage_inventory": invite.can_manage_inventory,
                 "status": invite.status,
                 "expires_at": invite.expires_at.isoformat(),

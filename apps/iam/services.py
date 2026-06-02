@@ -6,7 +6,7 @@ DEFAULT_ORG_ROLES = (
     ("Organisation Admin", "Full organisation control including labs and users."),
     ("Lab Manager", "Manage lab members, machines, and bookings; inventory when granted at invite."),
     (
-        "Researcher",
+        "Student",
         "Standard lab participant: projects, machine bookings, inventory orders, and attendance.",
     ),
 )

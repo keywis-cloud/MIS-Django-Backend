@@ -341,7 +341,7 @@
         "/api/v1/iam/{org_id}/roles/": {
             "get": {
                 "operationId": "iam_roles_list",
-                "description": "List the global system roles (Organisation Admin, Lab Manager, Researcher).",
+                "description": "List the global system roles (Organisation Admin, Lab Manager, Student).",
                 "parameters": [
                     {
                         "in": "path",

@@ -22,7 +22,7 @@ class PermissionListView(generics.ListAPIView):
 
 @extend_schema(tags=["IAM"])
 class RoleListView(generics.ListAPIView):
-    """List the global system roles (Organisation Admin, Lab Manager, Researcher)."""
+    """List the global system roles (Organisation Admin, Lab Manager, Student)."""
     permission_classes = [IsAuthenticatedWithJWT]
     serializer_class = RoleSerializer
     pagination_class = None

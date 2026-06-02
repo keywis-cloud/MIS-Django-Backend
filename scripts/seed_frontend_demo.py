@@ -60,16 +60,16 @@ ACCOUNTS = [
         "role": "Lab Manager",
     },
     {
-        "email": "researcher@technoventor.test",
+        "email": "student@technoventor.test",
         "first_name": "Project",
-        "last_name": "Researcher",
-        "role": "Researcher",
+        "last_name": "Student",
+        "role": "Student",
     },
     {
         "email": "lab.member@technoventor.test",
         "first_name": "Lab",
         "last_name": "Member",
-        "role": "Researcher",
+        "role": "Student",
     },
     {
         "email": "join.requester@technoventor.test",
@@ -115,7 +115,7 @@ def role_permissions(role_name: str):
         return all_permissions
     if role_name == "Lab Manager":
         return all_permissions.exclude(module="BILLING")
-    if role_name == "Researcher":
+    if role_name == "Student":
         return all_permissions.filter(
             codename__in=[
                 "labs:read",
@@ -279,12 +279,12 @@ def run():
             "description": "Demo project for project, order, and machine reservation workflows.",
             "priority": "high",
             "start_date": timezone.localdate(),
-            "created_by": users["researcher@technoventor.test"],
+            "created_by": users["student@technoventor.test"],
         },
     )
     ProjectUser.objects.get_or_create(
         project=project,
-        user=users["researcher@technoventor.test"],
+        user=users["student@technoventor.test"],
         defaults={"is_owner": True, "created_by": owner},
     )
     ProjectUser.objects.get_or_create(
@@ -295,7 +295,7 @@ def run():
     order, _ = ProjectOrder.objects.get_or_create(
         project=project,
         notes="Demo inventory order for Arduino boards.",
-        defaults={"created_by": users["researcher@technoventor.test"]},
+        defaults={"created_by": users["student@technoventor.test"]},
     )
     ProjectOrderLine.objects.get_or_create(
         project_order=order,
