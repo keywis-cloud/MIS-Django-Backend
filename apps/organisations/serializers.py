@@ -94,10 +94,22 @@ class OrganisationInviteCreateSerializer(serializers.ModelSerializer):
             self.fields["role"].queryset = Role.objects.filter(is_system=True)
 
     def validate(self, attrs):
+        from apps.users.models import User
+
         if not attrs.get("lab"):
             raise serializers.ValidationError({"lab": "Lab is required when sending an invitation."})
         if not attrs.get("role"):
             raise serializers.ValidationError({"role": "Role is required when sending an invitation."})
+        invite_email = attrs.get("email", "").strip().lower()
+        has_registered_user = User.objects.filter(
+            email__iexact=invite_email,
+            is_active=True,
+            deleted_at__isnull=True,
+        ).exists()
+        if not has_registered_user:
+            raise serializers.ValidationError(
+                {"email": "This person must have a registered account before they can be invited."}
+            )
         role = attrs.get("role")
         can_manage = attrs.get("can_manage_inventory", False)
         if can_manage and normalize_role_name(role.name) != "Lab Manager":

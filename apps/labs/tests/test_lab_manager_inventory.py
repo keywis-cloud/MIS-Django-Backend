@@ -95,3 +95,18 @@ class LabManagerInventoryAccessTests(TestCase):
         upsert_lab_membership_from_invite(invite, self.manager, created_by=self.admin)
         lab_user = LabUser.objects.get(lab=self.lab, user=self.manager)
         self.assertTrue(lab_user.can_manage_inventory)
+
+    def test_lab_manager_role_has_all_machine_permissions(self):
+        expected_machine_permissions = {
+            "machines:read",
+            "machines:write",
+            "machines:reserve",
+            "machines:status_log",
+        }
+        actual_machine_permissions = set(
+            RolePermission.objects.filter(
+                role=self.manager_role,
+                permission__codename__in=expected_machine_permissions,
+            ).values_list("permission__codename", flat=True)
+        )
+        self.assertEqual(actual_machine_permissions, expected_machine_permissions)

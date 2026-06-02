@@ -14,6 +14,12 @@ STUDENT_CODENAMES = (
 )
 
 LAB_MANAGER_EXCLUDED_MODULES = ("BILLING", "SETTINGS", "INVENTORY")
+LAB_MANAGER_REQUIRED_MACHINE_CODENAMES = (
+    "machines:read",
+    "machines:write",
+    "machines:reserve",
+    "machines:status_log",
+)
 
 ROLE_PERMISSION_CODENAMES: dict[str, tuple[str, ...] | None] = {
     "Organisation Admin": None,
@@ -36,7 +42,15 @@ def permissions_queryset_for_role(role_name: str):
     if spec is None and role_name == "Organisation Admin":
         return Permission.objects.all()
     if spec is None and role_name == "Lab Manager":
-        return Permission.objects.exclude(module__in=LAB_MANAGER_EXCLUDED_MODULES)
+        # Keep the existing broad manager access policy while guaranteeing all
+        # machine capabilities regardless of future module/policy tweaks.
+        base_permissions = Permission.objects.exclude(module__in=LAB_MANAGER_EXCLUDED_MODULES)
+        machine_permissions = Permission.objects.filter(codename__in=LAB_MANAGER_REQUIRED_MACHINE_CODENAMES)
+        return Permission.objects.filter(
+            pk__in=base_permissions.values("pk")
+        ) | Permission.objects.filter(
+            pk__in=machine_permissions.values("pk")
+        )
     if spec:
         return Permission.objects.filter(codename__in=spec)
     return Permission.objects.none()

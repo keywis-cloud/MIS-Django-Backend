@@ -45,7 +45,9 @@ class UserSerializer(serializers.ModelSerializer):
         return "organisation_owner" if has_created_org else "member"
 
     def get_can_create_organisation(self, obj):
-        return self.get_account_type(obj) == "member"
+        from apps.organisations.models import OrganisationUser
+
+        return OrganisationUser.objects.filter(user=obj, is_admin=True, deleted_at__isnull=True).exists()
 
     def get_lab_roles(self, obj):
         from apps.labs.models import LabUser
@@ -101,18 +103,20 @@ class UserSerializer(serializers.ModelSerializer):
             default_organisation_id = joined_org_ids[0] if joined_org_ids else None
         default_lab_id = lab_memberships[0].lab_id if lab_memberships else None
 
+        is_org_admin_anywhere = joined_org_qs.filter(is_admin=True, deleted_at__isnull=True).exists()
+
         if is_owner:
             onboarding_state = {
                 "organisation_created": bool(created_org_ids),
                 "labs_count": 0 if not created_org_ids else self._count_owner_labs(created_org_ids),
             }
-            navigation_sections = ["overview", "labs", "members", "billing"]
+            navigation_sections = ["overview", "labs", "members", "billing", "profile"]
         else:
             onboarding_state = {
                 "joined_organisations_count": len(joined_org_ids),
                 "pending_invites_count": pending_invites_count,
             }
-            navigation_sections = ["overview", "my_labs", "bookings"]
+            navigation_sections = ["overview", "my_labs", "bookings", "profile"]
 
         badges = []
         if is_owner:
@@ -125,7 +129,7 @@ class UserSerializer(serializers.ModelSerializer):
             "dashboard_variant": "owner_dashboard" if is_owner else "member_dashboard",
             "onboarding_state": onboarding_state,
             "capabilities": {
-                "can_create_organisation": not is_owner,
+                "can_create_organisation": is_org_admin_anywhere,
                 "can_manage_org_settings": is_owner,
                 "can_invite_members": is_owner,
                 "can_view_billing": is_owner,

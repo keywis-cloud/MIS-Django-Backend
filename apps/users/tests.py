@@ -81,7 +81,7 @@ def test_user_serializer():
     assert serializer.data["first_name"] == "Rep"
     assert serializer.data["last_name"] == "Res"
     assert serializer.data["account_type"] == "member"
-    assert serializer.data["can_create_organisation"] is True
+    assert serializer.data["can_create_organisation"] is False
 
 
 @pytest.mark.django_db
@@ -172,15 +172,40 @@ def test_user_serializer_member_ui_context():
     assert ui_context["dashboard_variant"] == "member_dashboard"
     assert ui_context["onboarding_state"]["joined_organisations_count"] == 0
     assert ui_context["onboarding_state"]["pending_invites_count"] == 0
-    assert ui_context["capabilities"]["can_create_organisation"] is True
+    assert ui_context["capabilities"]["can_create_organisation"] is False
     assert ui_context["capabilities"]["can_manage_org_settings"] is False
     assert ui_context["capabilities"]["can_invite_members"] is False
     assert ui_context["capabilities"]["can_view_billing"] is False
     assert ui_context["capabilities"]["can_manage_inventory_any_lab"] is False
     assert ui_context["default_context"]["default_organisation_id"] is None
     assert ui_context["default_context"]["default_lab_id"] is None
-    assert ui_context["navigation_sections"] == ["overview", "my_labs", "bookings"]
+    assert ui_context["navigation_sections"] == ["overview", "my_labs", "bookings", "profile"]
     assert ui_context["badges"] == []
+
+
+@pytest.mark.django_db
+def test_user_serializer_allows_org_creation_for_existing_org_admin():
+    user = User.objects.create_user(
+        email="org.admin@example.com",
+        password="password123",
+        first_name="Org",
+        last_name="Admin",
+    )
+    organisation = Organisation.objects.create(
+        name="Admin Org",
+        slug="admin-org",
+        created_by=user,
+    )
+    OrganisationUser.objects.create(
+        organisation=organisation,
+        user=user,
+        is_admin=True,
+        created_by=user,
+    )
+
+    serializer = UserSerializer(instance=user)
+    assert serializer.data["can_create_organisation"] is True
+    assert serializer.data["ui_context"]["capabilities"]["can_create_organisation"] is True
 
 
 @pytest.mark.django_db
@@ -270,6 +295,70 @@ def test_one_email_can_create_only_one_organisation():
     assert "already created an organisation" in str(second_org_response.data).lower()
     owner = User.objects.get(email="single.org.owner@example.com")
     assert Organisation.objects.filter(created_by=owner).count() == 1
+
+
+@pytest.mark.django_db
+def test_non_admin_member_cannot_create_organisation():
+    user = User.objects.create_user(
+        email="member.no.create@example.com",
+        password="MemberPass@123",
+        first_name="Member",
+        last_name="NoCreate",
+    )
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    payload = {
+        "name": "Blocked Org",
+        "slug": "blocked-org",
+        "description": "Should fail because requester is not org admin.",
+        "address": {"city": "Pune", "country": "India"},
+    }
+    response = client.post("/api/v1/organisations/", payload, format="json")
+
+    assert response.status_code == 403
+    assert "only organisation admins can create organisations" in str(response.data).lower()
+    assert Organisation.objects.filter(slug="blocked-org").exists() is False
+
+
+@pytest.mark.django_db
+def test_invite_requires_existing_registered_user():
+    inviter = User.objects.create_user(
+        email="inviter@example.com",
+        password="InviterPass@123",
+        first_name="Invite",
+        last_name="Sender",
+    )
+    organisation = Organisation.objects.create(
+        name="Invite Org",
+        slug="invite-org",
+        created_by=inviter,
+    )
+    OrganisationUser.objects.create(
+        organisation=organisation,
+        user=inviter,
+        is_admin=True,
+        created_by=inviter,
+    )
+    lab = Lab.objects.create(
+        organisation=organisation,
+        name="Invite Lab",
+        created_by=inviter,
+    )
+    role = Role.objects.create(name="Student", is_system=True, created_by=inviter)
+
+    client = APIClient()
+    client.force_authenticate(user=inviter)
+    payload = {
+        "email": "unknown.member@example.com",
+        "lab": lab.id,
+        "role": role.id,
+        "can_manage_inventory": False,
+    }
+    response = client.post(f"/api/v1/organisations/{organisation.id}/invites/", payload, format="json")
+
+    assert response.status_code == 400
+    assert "registered account" in str(response.data).lower()
 
 
 @pytest.mark.django_db

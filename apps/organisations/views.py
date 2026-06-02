@@ -5,7 +5,7 @@ Endpoints follow: /api/v1/organisations/
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema
@@ -56,6 +56,13 @@ class OrganisationListCreateView(generics.ListCreateAPIView):
         )
 
     def perform_create(self, serializer):
+        can_create_org = OrganisationUser.objects.filter(
+            user=self.request.user,
+            is_admin=True,
+            deleted_at__isnull=True,
+        ).exists()
+        if not can_create_org:
+            raise PermissionDenied("Only organisation admins can create organisations.")
         if Organisation.objects.filter(created_by=self.request.user).exists():
             raise ValidationError({"message": "This email has already created an organisation."})
         org = serializer.save(created_by=self.request.user)
