@@ -142,15 +142,33 @@ class CartItemSerializer(serializers.ModelSerializer):
     image_url = serializers.CharField(source="item.image_url", read_only=True)
     unit = ItemUnitSerializer(source="item.unit", read_only=True)
     category = ItemCategorySerializer(source="item.category", read_only=True)
+    stock_unit_symbol = serializers.CharField(source="item.unit.symbol", read_only=True)
+    requested_unit_symbol = serializers.CharField(source="requested_unit.symbol", read_only=True)
+    display_quantity = serializers.SerializerMethodField()
 
     class Meta:
         model = CartItem
         fields = [
-            "id", "item", "item_id", "cart_quantity", "return_date",
+            "id", "item", "item_id", "cart_quantity", "requested_quantity", "requested_unit",
+            "requested_unit_symbol", "stock_unit_symbol", "display_quantity",
+            "return_date",
             "name", "sku", "quantity", "threshold", "description", "type",
             "image_url", "unit", "category", "created_at", "updated_at",
         ]
         read_only_fields = ["id", "created_at", "updated_at"]
+
+    def get_display_quantity(self, obj):
+        req_qty = obj.requested_quantity if obj.requested_quantity is not None else obj.cart_quantity
+        req_unit = (
+            obj.requested_unit.symbol
+            if obj.requested_unit
+            else (obj.item.unit.symbol if obj.item.unit else "")
+        )
+        stock_sym = obj.item.unit.symbol if obj.item.unit else ""
+        if req_unit and stock_sym and str(req_unit) != str(stock_sym):
+            return f"{req_qty} {req_unit} (= {obj.cart_quantity} {stock_sym})"
+        unit = req_unit or stock_sym
+        return f"{req_qty} {unit}" if unit else str(req_qty)
 
 
 class CartPayloadSerializer(serializers.Serializer):
@@ -162,3 +180,20 @@ class CartPayloadSerializer(serializers.Serializer):
 
 class CartCheckoutSerializer(serializers.Serializer):
     project_id = serializers.IntegerField()
+
+
+class InventoryBulkActionSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(choices=["create", "update", "delete"])
+    items = serializers.ListField(child=serializers.DictField(), required=False, allow_empty=True)
+    ids = serializers.ListField(child=serializers.IntegerField(), required=False, allow_empty=True)
+
+    def validate(self, attrs):
+        action = attrs["action"]
+        items = attrs.get("items") or []
+        ids = attrs.get("ids") or []
+        if action == "delete":
+            if not ids:
+                raise serializers.ValidationError({"ids": "ids is required for delete."})
+        elif not items:
+            raise serializers.ValidationError({"items": "items is required for create/update."})
+        return attrs

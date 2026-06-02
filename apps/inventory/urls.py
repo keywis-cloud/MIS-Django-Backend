@@ -4,6 +4,7 @@ from apps.inventory.views import (
     CategoryListCreateView, CategoryDetailView,
     UnitListCreateView, UnitDetailView,
     UnitConversionListCreateView, UnitConversionDetailView,
+    InventoryItemBulkView,
     InventoryItemListCreateView, InventoryItemDetailView,
     StockAdjustView, MovementListView,
 )
@@ -31,6 +32,7 @@ urlpatterns = [
 
     # Items
     path("labs/<int:lab_id>/items/", InventoryItemListCreateView.as_view(), name="item-list"),
+    path("labs/<int:lab_id>/items/bulk/", InventoryItemBulkView.as_view(), name="item-bulk"),
     path("labs/<int:lab_id>/items/<int:pk>/", InventoryItemDetailView.as_view(), name="item-detail"),
 
     # Stock movements

@@ -221,7 +221,25 @@ class CartItem(AuditedModel):
     user = models.ForeignKey("users.User", on_delete=models.CASCADE, related_name="cart_items")
     lab = models.ForeignKey("labs.Lab", on_delete=models.CASCADE, related_name="cart_items")
     item = models.ForeignKey(InventoryItem, on_delete=models.CASCADE, related_name="cart_items")
-    cart_quantity = models.DecimalField(max_digits=12, decimal_places=4)
+    cart_quantity = models.DecimalField(
+        max_digits=12,
+        decimal_places=4,
+        help_text="Quantity in the inventory item's stock unit.",
+    )
+    requested_quantity = models.DecimalField(
+        max_digits=12,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        help_text="Quantity entered by the requester (may use a different unit).",
+    )
+    requested_unit = models.ForeignKey(
+        ItemUnit,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="cart_item_requests",
+    )
     return_date = models.DateField(null=True, blank=True)
 
     class Meta:

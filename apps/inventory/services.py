@@ -2,12 +2,15 @@ from apps.inventory.models import ItemUnit
 
 # Default measurement units seeded for every lab (symbol unique per lab).
 DEFAULT_LAB_UNITS = (
-    ("Piece", "pcs"),
+    ("Number", "Nos"),
     ("Kilogram", "kg"),
     ("Liter", "L"),
     ("Meter", "m"),
     ("Box", "box"),
 )
+
+# Legacy count unit symbol kept for labs seeded before Nos was introduced.
+LEGACY_COUNT_UNIT_SYMBOL = "pcs"
 
 
 def ensure_default_units_for_lab(lab, created_by=None) -> int:

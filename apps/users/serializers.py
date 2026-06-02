@@ -111,6 +111,12 @@ class UserSerializer(serializers.ModelSerializer):
                 "labs_count": 0 if not created_org_ids else self._count_owner_labs(created_org_ids),
             }
             navigation_sections = ["overview", "labs", "members", "billing", "profile"]
+        elif is_org_admin_anywhere:
+            onboarding_state = {
+                "joined_organisations_count": len(joined_org_ids),
+                "pending_invites_count": pending_invites_count,
+            }
+            navigation_sections = ["overview", "labs", "members", "profile"]
         else:
             onboarding_state = {
                 "joined_organisations_count": len(joined_org_ids),
@@ -130,8 +136,8 @@ class UserSerializer(serializers.ModelSerializer):
             "onboarding_state": onboarding_state,
             "capabilities": {
                 "can_create_organisation": is_org_admin_anywhere,
-                "can_manage_org_settings": is_owner,
-                "can_invite_members": is_owner,
+                "can_manage_org_settings": is_owner or is_org_admin_anywhere,
+                "can_invite_members": is_owner or is_org_admin_anywhere,
                 "can_view_billing": is_owner,
                 "can_manage_inventory_any_lab": can_manage_inventory_any_lab,
             },

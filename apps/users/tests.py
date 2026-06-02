@@ -209,6 +209,42 @@ def test_user_serializer_allows_org_creation_for_existing_org_admin():
 
 
 @pytest.mark.django_db
+def test_user_serializer_invited_org_admin_gets_admin_ui_context():
+    owner = User.objects.create_user(
+        email="owner@example.com",
+        password="password123",
+        first_name="Owner",
+        last_name="User",
+    )
+    invited_admin = User.objects.create_user(
+        email="invited.admin@example.com",
+        password="password123",
+        first_name="Invited",
+        last_name="Admin",
+    )
+    organisation = Organisation.objects.create(
+        name="Shared Org",
+        slug="shared-org",
+        created_by=owner,
+    )
+    OrganisationUser.objects.create(
+        organisation=organisation,
+        user=invited_admin,
+        is_admin=True,
+        created_by=owner,
+    )
+
+    serializer = UserSerializer(instance=invited_admin)
+    ui_context = serializer.data["ui_context"]
+
+    assert serializer.data["account_type"] == "member"
+    assert ui_context["navigation_sections"] == ["overview", "labs", "members", "profile"]
+    assert ui_context["capabilities"]["can_manage_org_settings"] is True
+    assert ui_context["capabilities"]["can_invite_members"] is True
+    assert ui_context["capabilities"]["can_view_billing"] is False
+
+
+@pytest.mark.django_db
 def test_member_signup_success():
     client = APIClient()
     payload = {

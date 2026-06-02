@@ -23,8 +23,11 @@ from apps.inventory.models import (
 )
 from apps.inventory.booking_availability import available_quantity_for_booking
 from apps.inventory.notifications import maybe_notify_threshold_crossed
+from apps.inventory.bulk_services import bulk_create_items, bulk_delete_items, bulk_update_items
+from apps.inventory.request_units import resolve_stock_quantity
 from apps.inventory.serializers import (
     CartCheckoutSerializer, CartItemSerializer, CartPayloadSerializer,
+    InventoryBulkActionSerializer,
     ItemCategorySerializer, ItemCategoryCreateSerializer,
     ItemUnitSerializer,
     ItemUnitCreateSerializer,
@@ -196,6 +199,42 @@ class InventoryItemDetailView(LabInventoryPermissionMixin, generics.RetrieveUpda
         instance.soft_delete(deleted_by=self.request.user)
 
 
+@extend_schema(tags=["Inventory - Items"])
+class InventoryItemBulkView(APIView):
+    """Bulk create, update, or soft-delete inventory items."""
+
+    permission_classes = [IsAuthenticatedWithJWT, HasLabInventoryWrite]
+
+    def post(self, request, lab_id):
+        lab = get_lab(lab_id)
+        serializer = InventoryBulkActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        action = serializer.validated_data["action"]
+
+        if action == "create":
+            payload = bulk_create_items(
+                lab, serializer.validated_data["items"], user=request.user
+            )
+        elif action == "update":
+            payload = bulk_update_items(
+                lab, serializer.validated_data["items"], user=request.user
+            )
+        else:
+            payload = bulk_delete_items(
+                lab, serializer.validated_data["ids"], user=request.user
+            )
+
+        has_failures = any(not row.get("success") for row in payload.get("results", []))
+        return Response(
+            {
+                "error": has_failures,
+                "message": "Bulk operation completed with errors." if has_failures else "Bulk operation completed.",
+                "data": payload,
+            },
+            status=status.HTTP_207_MULTI_STATUS if has_failures else status.HTTP_200_OK,
+        )
+
+
 @extend_schema(tags=["Inventory - Movements"])
 class StockAdjustView(APIView):
     """
@@ -295,15 +334,31 @@ class CartListUpsertView(APIView):
         saved = []
         for row in payload:
             item_id = row.get("item_id")
-            quantity = row.get("cart_quantity")
             return_date = row.get("return_date")
-            item = get_object_or_404(InventoryItem, pk=item_id, lab=lab)
+            item = get_object_or_404(
+                InventoryItem.objects.select_related("unit"),
+                pk=item_id,
+                lab=lab,
+            )
+            requested_qty = row.get("cart_quantity") if row.get("cart_quantity") is not None else row.get("quantity")
+            unit_id = row.get("unit_id") or row.get("requested_unit")
+            try:
+                stock_qty, req_decimal, req_unit_id = resolve_stock_quantity(
+                    item, requested_qty, unit_id
+                )
+            except Exception as exc:
+                from rest_framework.exceptions import ValidationError
+
+                raise ValidationError(str(exc)) from exc
+
             cart_item, _ = CartItem.objects.update_or_create(
                 user=request.user,
                 lab=lab,
                 item=item,
                 defaults={
-                    "cart_quantity": quantity,
+                    "cart_quantity": stock_qty,
+                    "requested_quantity": req_decimal,
+                    "requested_unit_id": req_unit_id,
                     "return_date": return_date or None,
                     "created_by": request.user,
                     "updated_by": request.user,
@@ -339,7 +394,11 @@ class CartCheckoutView(APIView):
             project_users__user=request.user,
             project_users__deleted_at__isnull=True,
         )
-        cart_items = list(CartItem.objects.filter(user=request.user, lab_id=lab_id).select_related("item"))
+        cart_items = list(
+            CartItem.objects.filter(user=request.user, lab_id=lab_id).select_related(
+                "item", "item__unit", "requested_unit"
+            )
+        )
         if not cart_items:
             return Response({"error": True, "message": "Cart is empty."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -370,6 +429,8 @@ class CartCheckoutView(APIView):
                     project_order=order,
                     inventory_item=cart_item.item,
                     quantity=cart_item.cart_quantity,
+                    requested_quantity=cart_item.requested_quantity,
+                    requested_unit=cart_item.requested_unit,
                     created_by=request.user,
                 )
                 cart_item.soft_delete(deleted_by=request.user)

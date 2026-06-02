@@ -29,4 +29,18 @@ class Command(BaseCommand):
                 )
                 if was_created:
                     created += 1
+
+            # Count-unit equivalence: pcs ↔ nos (factor 1) when both exist.
+            pcs = ItemUnit.objects.filter(lab=lab, symbol__iexact="pcs", deleted_at__isnull=True).first()
+            nos = ItemUnit.objects.filter(lab=lab, symbol__iexact="nos", deleted_at__isnull=True).first()
+            if pcs and nos:
+                for from_unit, to_unit in ((pcs, nos), (nos, pcs)):
+                    _, was_created = ItemUnitConversion.objects.get_or_create(
+                        lab=lab,
+                        from_unit=from_unit,
+                        to_unit=to_unit,
+                        defaults={"factor": Decimal("1")},
+                    )
+                    if was_created:
+                        created += 1
         self.stdout.write(self.style.SUCCESS(f"Seeded {created} unit conversion(s)."))

@@ -76,6 +76,13 @@ class ProjectOrderListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         return ProjectOrder.objects.filter(project_id=self.kwargs["project_id"]).prefetch_related("lines")
 
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        project = Project.objects.filter(pk=self.kwargs.get("project_id")).select_related("lab").first()
+        if project:
+            context["lab"] = project.lab
+        return context
+
     def perform_create(self, serializer):
         project = get_object_or_404(Project, pk=self.kwargs["project_id"])
         serializer.save(project=project, created_by=self.request.user)

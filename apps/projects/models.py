@@ -118,7 +118,25 @@ class ProjectOrder(AuditedModel):
 class ProjectOrderLine(AuditedModel):
     project_order = models.ForeignKey(ProjectOrder, on_delete=models.CASCADE, related_name="lines")
     inventory_item = models.ForeignKey("inventory.InventoryItem", on_delete=models.PROTECT, related_name="order_lines")
-    quantity = models.DecimalField(max_digits=12, decimal_places=4)
+    quantity = models.DecimalField(
+        max_digits=12,
+        decimal_places=4,
+        help_text="Quantity in the inventory item's stock unit.",
+    )
+    requested_quantity = models.DecimalField(
+        max_digits=12,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        help_text="Quantity entered by the requester (may use a different unit).",
+    )
+    requested_unit = models.ForeignKey(
+        "inventory.ItemUnit",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="order_line_requests",
+    )
     fulfilled_qty = models.DecimalField(max_digits=12, decimal_places=4, default=0)
     unit_price = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True)
 
