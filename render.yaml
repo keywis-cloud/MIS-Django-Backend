@@ -30,8 +30,6 @@ services:
         sync: false
       - key: CACHE_URL
         sync: false
-      - key: CELERY_BROKER_URL
-        sync: false
       - key: SENTRY_DSN
         sync: false
       - key: SENTRY_ENVIRONMENT
@@ -47,52 +45,3 @@ services:
       - key: R2_CUSTOM_DOMAIN
         sync: false
 
-  - type: worker
-    name: mis-worker
-    runtime: docker
-    plan: free
-    dockerCommand: celery -A config worker -l info --concurrency=2
-    envVars:
-      - key: DJANGO_SETTINGS_MODULE
-        value: config.settings.production
-      - key: DEBUG
-        value: "False"
-      - key: DATABASE_SSL
-        value: "true"
-      - key: DATABASE_URL
-        sync: false
-      - key: SECRET_KEY
-        sync: false
-      - key: CACHE_URL
-        sync: false
-      - key: CELERY_BROKER_URL
-        sync: false
-      - key: SENTRY_DSN
-        sync: false
-      - key: SENTRY_ENVIRONMENT
-        value: production
-
-  - type: worker
-    name: mis-beat
-    runtime: docker
-    plan: free
-    dockerCommand: celery -A config beat -l info
-    envVars:
-      - key: DJANGO_SETTINGS_MODULE
-        value: config.settings.production
-      - key: DEBUG
-        value: "False"
-      - key: DATABASE_SSL
-        value: "true"
-      - key: DATABASE_URL
-        sync: false
-      - key: SECRET_KEY
-        sync: false
-      - key: CACHE_URL
-        sync: false
-      - key: CELERY_BROKER_URL
-        sync: false
-      - key: SENTRY_DSN
-        sync: false
-      - key: SENTRY_ENVIRONMENT
-        value: production

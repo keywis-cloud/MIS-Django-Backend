@@ -56,6 +56,8 @@ class OrganisationListCreateView(generics.ListCreateAPIView):
         )
 
     def perform_create(self, serializer):
+        if Organisation.objects.filter(created_by=self.request.user).exists():
+            raise ValidationError({"message": "This email has already created an organisation."})
         org = serializer.save(created_by=self.request.user)
         # Creator automatically becomes admin member
         OrganisationUser.objects.create(

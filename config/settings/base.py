@@ -13,7 +13,6 @@ env = environ.Env(
     CORS_ALLOWED_ORIGINS=(list, []),
     DATABASE_URL=(str, "postgresql://admin:secret@db:5432/mis?sslmode=disable"),
     CACHE_URL=(str, "redis://valkey:6379/0"),
-    CELERY_BROKER_URL=(str, "redis://valkey:6379/1"),
 )
 
 # Read .env file if it exists (useful for local outside docker compose)
@@ -221,23 +220,6 @@ CACHES = {
         "OPTIONS": _cache_options,
     }
 }
-
-# Celery settings
-CELERY_BROKER_URL = env("CELERY_BROKER_URL")
-CELERY_RESULT_BACKEND = env("CACHE_URL")
-CELERY_ACCEPT_CONTENT = ["json"]
-CELERY_TASK_SERIALIZER = "json"
-CELERY_RESULT_SERIALIZER = "json"
-CELERY_TIMEZONE = TIME_ZONE
-CELERY_BEAT_SCHEDULE = {
-    "auto-cancel-no-show-reservations": {
-        "task": "apps.machines.tasks.auto_cancel_no_show_reservations",
-        "schedule": 300.0,
-    }
-}
-if CELERY_BROKER_URL.startswith("rediss://") or CELERY_RESULT_BACKEND.startswith("rediss://"):
-    CELERY_BROKER_USE_SSL = {"ssl_cert_reqs": "none"}
-    CELERY_REDIS_BACKEND_USE_SSL = {"ssl_cert_reqs": "none"}
 
 # DRF Spectacular setup
 SPECTACULAR_SETTINGS = {
