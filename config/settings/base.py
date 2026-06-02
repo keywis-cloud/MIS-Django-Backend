@@ -24,6 +24,9 @@ if os.path.exists(env_file):
 SECRET_KEY = env("SECRET_KEY")
 DEBUG = env("DEBUG")
 ALLOWED_HOSTS = env("ALLOWED_HOSTS")
+IMAGEKIT_PUBLIC_KEY = env("IMAGEKIT_PUBLIC_KEY", default="")
+IMAGEKIT_PRIVATE_KEY = env("IMAGEKIT_PRIVATE_KEY", default="")
+IMAGEKIT_URL_ENDPOINT = env("IMAGEKIT_URL_ENDPOINT", default="")
 
 # Application definition
 PREREQUISITE_APPS = [

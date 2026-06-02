@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from apps.machines.models import (
     Machine,
+    MachineMode,
     MachineAttribute,
     MachineLog,
     MachineReservation,
@@ -26,6 +27,7 @@ class MachineSerializer(serializers.ModelSerializer):
         model = Machine
         fields = [
             "id", "lab", "name", "description", "status", "image_url",
+            "mode",
             "model_number", "serial_number", "purchased_at", "api_key",
             "attributes", "created_at", "updated_at",
         ]
@@ -33,9 +35,19 @@ class MachineSerializer(serializers.ModelSerializer):
 
 
 class MachineCreateSerializer(serializers.ModelSerializer):
+    mode = serializers.ChoiceField(choices=MachineMode.choices, required=False)
+
     class Meta:
         model = Machine
-        fields = ["name", "description", "image_url", "model_number", "serial_number", "purchased_at"]
+        fields = [
+            "name",
+            "description",
+            "image_url",
+            "mode",
+            "model_number",
+            "serial_number",
+            "purchased_at",
+        ]
 
 
 class MachineApiKeySerializer(serializers.ModelSerializer):

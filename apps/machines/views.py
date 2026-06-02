@@ -84,6 +84,13 @@ def _user_is_org_admin(user, organisation_id: int) -> bool:
     ).exists()
 
 
+def _forbidden_response(message: str, *, code: str = "forbidden") -> Response:
+    return Response(
+        {"error": True, "code": code, "message": message},
+        status=status.HTTP_403_FORBIDDEN,
+    )
+
+
 # ==================== Dashboard Views ====================
 
 @extend_schema(tags=["Machines"])
@@ -184,9 +191,9 @@ class MachineApiKeyView(APIView):
     def get(self, request, lab_id, machine_id):
         machine = self._get_machine(lab_id, machine_id)
         if not _user_can_manage_lab_iot(request.user, machine.lab):
-            return Response(
-                {"error": True, "message": "Only lab managers or org admins can view IoT keys."},
-                status=status.HTTP_403_FORBIDDEN,
+            return _forbidden_response(
+                "Only lab managers or organisation admins can view IoT keys.",
+                code="machine_iot_key_forbidden",
             )
         return Response(MachineApiKeySerializer(machine).data)
 
@@ -194,9 +201,9 @@ class MachineApiKeyView(APIView):
         """Regenerate machine API key (invalidates old ESP32 machineApiKey setting)."""
         machine = self._get_machine(lab_id, machine_id)
         if not _user_can_manage_lab_iot(request.user, machine.lab):
-            return Response(
-                {"error": True, "message": "Only lab managers or org admins can regenerate IoT keys."},
-                status=status.HTTP_403_FORBIDDEN,
+            return _forbidden_response(
+                "Only lab managers or organisation admins can regenerate IoT keys.",
+                code="machine_iot_key_forbidden",
             )
         iot_service.regenerate_machine_api_key(machine)
         machine.refresh_from_db()
@@ -610,7 +617,7 @@ class MachineConsumeView(APIView):
             result = iot_service.toggle_machine_for_rfid(
                 machine,
                 rfid,
-                require_booking=lab.booking_enabled,
+                require_booking=lab.booking_enabled and machine.requires_booking(),
             )
         except ValueError as exc:
             return iot_service.iot_error(str(exc), status.HTTP_403_FORBIDDEN)
@@ -715,9 +722,9 @@ class MachineIoTDeviceView(APIView):
             deleted_at__isnull=True,
         )
         if not _user_can_view_lab_machine(request.user, machine.lab):
-            return Response(
-                {"error": True, "message": "You do not have access to this machine."},
-                status=status.HTTP_403_FORBIDDEN,
+            return _forbidden_response(
+                "You are not allowed to view this machine's IoT status.",
+                code="machine_iot_status_forbidden",
             )
         return Response(
             {
@@ -741,12 +748,9 @@ class MachineIoTInstallView(APIView):
             deleted_at__isnull=True,
         )
         if not _user_is_org_admin(request.user, machine.lab.organisation_id):
-            return Response(
-                {
-                    "error": True,
-                    "message": "Only organisation admins can view installer setup codes.",
-                },
-                status=status.HTTP_403_FORBIDDEN,
+            return _forbidden_response(
+                "Only organisation admins can view installer setup codes.",
+                code="machine_iot_install_forbidden",
             )
         return Response(
             {
@@ -779,12 +783,9 @@ class MachineIoTFirmwareConfigView(APIView):
             deleted_at__isnull=True,
         )
         if not _user_is_org_admin(request.user, machine.lab.organisation_id):
-            return Response(
-                {
-                    "error": True,
-                    "message": "Use Machine reader status. Installer setup is org-admin only.",
-                },
-                status=status.HTTP_403_FORBIDDEN,
+            return _forbidden_response(
+                "Use machine reader status. Installer setup is organisation-admin only.",
+                code="machine_iot_firmware_forbidden",
             )
         return Response(
             {

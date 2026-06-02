@@ -30,6 +30,11 @@ class MachineReservationStatus(models.TextChoices):
     EXPIRED = "EXPIRED"
 
 
+class MachineMode(models.TextChoices):
+    MACHINE = "MACHINE"
+    ATTENDANCE = "ATTENDANCE"
+
+
 class Machine(AuditedModel):
     """
     Physical laboratory machine / equipment.
@@ -47,6 +52,13 @@ class Machine(AuditedModel):
         db_index=True,
     )
     image_url = models.TextField(null=True, blank=True)
+    mode = models.CharField(
+        max_length=20,
+        choices=MachineMode.choices,
+        default=MachineMode.MACHINE,
+        db_index=True,
+        help_text="MACHINE requires booking policy; ATTENDANCE records attendance only.",
+    )
     # Unique API key for machine-to-server authentication (X-API-Key or request body)
     api_key = models.TextField(
         unique=True,
@@ -92,6 +104,9 @@ class Machine(AuditedModel):
 
     def __str__(self):
         return f"{self.name} ({self.status})"
+
+    def requires_booking(self) -> bool:
+        return self.mode == MachineMode.MACHINE
 
 
 def generate_machine_setup_code() -> str:

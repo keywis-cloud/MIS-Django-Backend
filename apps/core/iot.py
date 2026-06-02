@@ -31,6 +31,7 @@ from apps.labs.models import Lab, LabUserRFID
 from apps.machines.models import (
     Machine,
     MachineLog,
+    MachineMode,
     MachineReservation,
     MachineReservationStatus,
     MachineStatus,
@@ -245,6 +246,28 @@ def toggle_machine_for_rfid(
 ) -> ConsumeResult:
     lab = machine.lab
     user = rfid.lab_user.user
+
+    if machine.mode == MachineMode.ATTENDANCE:
+        if machine.status in (
+            MachineStatus.UNDER_MAINTENANCE,
+            MachineStatus.RETIRED,
+            MachineStatus.FAULTY,
+        ):
+            raise ValueError(f"Machine is {machine.status} and cannot be used.")
+        record = auto_check_in(lab, rfid, machine)
+        MachineLog.objects.create(
+            machine=machine,
+            previous_status=machine.status,
+            new_status=machine.status,
+            notes=f"Attendance swipe via RFID {rfid.rfid_uid}",
+            reference=f"attendance:{record.pk}",
+            created_by=user,
+        )
+        return ConsumeResult(
+            new_status=machine.status,
+            attendance_id=record.pk,
+            attendance_action="check_in",
+        )
 
     if machine.status in (
         MachineStatus.UNDER_MAINTENANCE,
