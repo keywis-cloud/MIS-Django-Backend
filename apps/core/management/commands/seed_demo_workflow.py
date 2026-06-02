@@ -37,38 +37,38 @@ from apps.projects.models import Project, ProjectOrder, ProjectOrderLine, Projec
 from apps.users.models import User
 
 
-DEMO_PASSWORD = "Technoventor@123"
+DEMO_PASSWORD = "MakerSpaceOps@123"
 
 DEMO_USERS = [
     {
-        "email": "platform.admin@technoventor.com",
+        "email": "platform.admin@makerspaceops.com",
         "first_name": "Platform",
         "last_name": "Admin",
         "is_staff": True,
         "is_superuser": True,
     },
     {
-        "email": "org.admin@technoventor.com",
+        "email": "org.admin@makerspaceops.com",
         "first_name": "Organisation",
         "last_name": "Admin",
     },
     {
-        "email": "lab.manager@technoventor.com",
+        "email": "lab.manager@makerspaceops.com",
         "first_name": "Lab",
         "last_name": "Manager",
     },
     {
-        "email": "student@technoventor.com",
+        "email": "student@makerspaceops.com",
         "first_name": "Project",
         "last_name": "Student",
     },
     {
-        "email": "member@technoventor.com",
+        "email": "member@makerspaceops.com",
         "first_name": "Lab",
         "last_name": "Member",
     },
     {
-        "email": "join.request@technoventor.com",
+        "email": "join.request@makerspaceops.com",
         "first_name": "Join",
         "last_name": "Requester",
     },
@@ -94,14 +94,14 @@ class Command(BaseCommand):
 
         users = self.seed_users()
         org = self.seed_organisation(users)
-        roles = self.seed_roles(org, users["platform.admin@technoventor.com"])
+        roles = self.seed_roles(org, users["platform.admin@makerspaceops.com"])
         lab = self.seed_lab(org, users, roles)
         secondary_lab = self.seed_secondary_lab(org, users, roles)
-        inventory_item = self.seed_inventory(lab, users["lab.manager@technoventor.com"])
+        inventory_item = self.seed_inventory(lab, users["lab.manager@makerspaceops.com"])
         extra_inventory_items = self.seed_additional_inventory(
-            lab, users["lab.manager@technoventor.com"]
+            lab, users["lab.manager@makerspaceops.com"]
         )
-        self.seed_additional_inventory(secondary_lab, users["lab.manager@technoventor.com"])
+        self.seed_additional_inventory(secondary_lab, users["lab.manager@makerspaceops.com"])
         project = self.seed_project(lab, users, inventory_item)
         self.seed_additional_projects(
             lab, users, extra_inventory_items[0] if extra_inventory_items else inventory_item
@@ -110,9 +110,9 @@ class Command(BaseCommand):
         self.seed_machine(secondary_lab, project, users)
         self.seed_attendance(lab, users, roles)
         self.seed_additional_attendance(lab, users, roles)
-        self.seed_cart(lab, users["student@technoventor.com"], [inventory_item, *extra_inventory_items])
-        self.seed_billing(org, users["org.admin@technoventor.com"])
-        self.seed_join_request(org, lab, users["join.request@technoventor.com"])
+        self.seed_cart(lab, users["student@makerspaceops.com"], [inventory_item, *extra_inventory_items])
+        self.seed_billing(org, users["org.admin@makerspaceops.com"])
+        self.seed_join_request(org, lab, users["join.request@makerspaceops.com"])
 
         self.stdout.write(
             self.style.SUCCESS(
@@ -143,12 +143,12 @@ class Command(BaseCommand):
 
     def seed_organisation(self, users):
         org, _ = Organisation.objects.update_or_create(
-            slug="technoventor-demo",
+            slug="makerspaceops-demo",
             defaults={
-                "name": "Technoventor Demo Organisation",
+                "name": "MakerSpace Ops Demo Organisation",
                 "description": "Local workflow testing tenant for the premium MIS frontend.",
                 "phone": "+91-9999999999",
-                "website": "https://technoventor.com",
+                "website": "https://makerspaceops.com",
                 "address": {
                     "line1": "Demo Makerspace",
                     "city": "Nagpur",
@@ -156,22 +156,22 @@ class Command(BaseCommand):
                     "country": "India",
                 },
                 "is_active": True,
-                "created_by": users["platform.admin@technoventor.com"],
+                "created_by": users["platform.admin@makerspaceops.com"],
             },
         )
 
         for email, user in users.items():
-            if email == "join.request@technoventor.com":
+            if email == "join.request@makerspaceops.com":
                 continue
             OrganisationUser.objects.update_or_create(
                 organisation=org,
                 user=user,
                 defaults={
                     "is_admin": email in {
-                        "platform.admin@technoventor.com",
-                        "org.admin@technoventor.com",
+                        "platform.admin@makerspaceops.com",
+                        "org.admin@makerspaceops.com",
                     },
-                    "created_by": users["platform.admin@technoventor.com"],
+                    "created_by": users["platform.admin@makerspaceops.com"],
                 },
             )
         return org
@@ -188,16 +188,16 @@ class Command(BaseCommand):
                 "phone": "+91-8888888888",
                 "address": {"city": "Nagpur", "floor": "1"},
                 "is_active": True,
-                "created_by": users["org.admin@technoventor.com"],
+                "created_by": users["org.admin@makerspaceops.com"],
             },
         )
 
         assignments = {
-            "platform.admin@technoventor.com": "Organisation Admin",
-            "org.admin@technoventor.com": "Organisation Admin",
-            "lab.manager@technoventor.com": "Lab Manager",
-            "student@technoventor.com": "Student",
-            "member@technoventor.com": "Student",
+            "platform.admin@makerspaceops.com": "Organisation Admin",
+            "org.admin@makerspaceops.com": "Organisation Admin",
+            "lab.manager@makerspaceops.com": "Lab Manager",
+            "student@makerspaceops.com": "Student",
+            "member@makerspaceops.com": "Student",
         }
         for email, role_name in assignments.items():
             lab_user, _ = LabUser.objects.update_or_create(
@@ -205,14 +205,14 @@ class Command(BaseCommand):
                 user=users[email],
                 defaults={
                     "role": roles[role_name],
-                    "created_by": users["org.admin@technoventor.com"],
+                    "created_by": users["org.admin@makerspaceops.com"],
                 },
             )
             LabUserRFID.objects.update_or_create(
                 lab_user=lab_user,
                 defaults={
                     "rfid_uid": f"DEMO-{users[email].id:04d}",
-                    "created_by": users["lab.manager@technoventor.com"],
+                    "created_by": users["lab.manager@makerspaceops.com"],
                 },
             )
         return lab
@@ -226,15 +226,15 @@ class Command(BaseCommand):
                 "phone": "+91-7777777777",
                 "address": {"city": "Nagpur", "floor": "2"},
                 "is_active": True,
-                "created_by": users["org.admin@technoventor.com"],
+                "created_by": users["org.admin@makerspaceops.com"],
             },
         )
 
         assignments = {
-            "platform.admin@technoventor.com": "Organisation Admin",
-            "org.admin@technoventor.com": "Organisation Admin",
-            "lab.manager@technoventor.com": "Lab Manager",
-            "student@technoventor.com": "Student",
+            "platform.admin@makerspaceops.com": "Organisation Admin",
+            "org.admin@makerspaceops.com": "Organisation Admin",
+            "lab.manager@makerspaceops.com": "Lab Manager",
+            "student@makerspaceops.com": "Student",
         }
         for email, role_name in assignments.items():
             lab_user, _ = LabUser.objects.update_or_create(
@@ -242,14 +242,14 @@ class Command(BaseCommand):
                 user=users[email],
                 defaults={
                     "role": roles[role_name],
-                    "created_by": users["org.admin@technoventor.com"],
+                    "created_by": users["org.admin@makerspaceops.com"],
                 },
             )
             LabUserRFID.objects.update_or_create(
                 lab_user=lab_user,
                 defaults={
                     "rfid_uid": f"RAPID-{users[email].id:04d}",
-                    "created_by": users["lab.manager@technoventor.com"],
+                    "created_by": users["lab.manager@makerspaceops.com"],
                 },
             )
         return lab
@@ -260,16 +260,17 @@ class Command(BaseCommand):
             name="Fabrication Materials",
             defaults={"created_by": creator},
         )
-        unit = ItemUnit.objects.filter(lab=lab, symbol="pcs").first()
+        # Prefer count unit "nos" for demo workflows.
+        unit = ItemUnit.objects.filter(lab=lab, symbol__iexact="nos").first()
         if unit:
-            unit.name = "Pieces"
+            unit.name = unit.name or "Nos"
             unit.created_by = unit.created_by or creator
             unit.save(update_fields=["name", "created_by", "updated_at"])
         else:
             unit = ItemUnit.objects.create(
                 lab=lab,
-                name="Pieces",
-                symbol="pcs",
+                name="Nos",
+                symbol="nos",
                 created_by=creator,
             )
         item, _ = InventoryItem.objects.update_or_create(
@@ -299,12 +300,12 @@ class Command(BaseCommand):
         return item
 
     def seed_additional_inventory(self, lab, creator):
-        unit = ItemUnit.objects.filter(lab=lab, symbol="pcs").first()
+        unit = ItemUnit.objects.filter(lab=lab, symbol__iexact="nos").first()
         if not unit:
             unit = ItemUnit.objects.create(
                 lab=lab,
-                name="Pieces",
-                symbol="pcs",
+                name="Nos",
+                symbol="nos",
                 created_by=creator,
             )
 
@@ -361,17 +362,17 @@ class Command(BaseCommand):
                 "priority": "high",
                 "status": "ACTIVE",
                 "start_date": date.today(),
-                "created_by": users["student@technoventor.com"],
+                "created_by": users["student@makerspaceops.com"],
             },
         )
         for email, is_owner in {
-            "student@technoventor.com": True,
-            "member@technoventor.com": False,
+            "student@makerspaceops.com": True,
+            "member@makerspaceops.com": False,
         }.items():
             ProjectUser.objects.update_or_create(
                 project=project,
                 user=users[email],
-                defaults={"is_owner": is_owner, "created_by": users["student@technoventor.com"]},
+                defaults={"is_owner": is_owner, "created_by": users["student@makerspaceops.com"]},
             )
         order, _ = ProjectOrder.objects.get_or_create(
             number="ORD-DEMO001",
@@ -379,7 +380,7 @@ class Command(BaseCommand):
                 "project": project,
                 "status": "NEW",
                 "notes": "Demo inventory order.",
-                "created_by": users["student@technoventor.com"],
+                "created_by": users["student@makerspaceops.com"],
             },
         )
         ProjectOrderLine.objects.get_or_create(
@@ -388,14 +389,14 @@ class Command(BaseCommand):
             defaults={
                 "quantity": Decimal("2"),
                 "unit_price": Decimal("1200"),
-                "created_by": users["student@technoventor.com"],
+                "created_by": users["student@makerspaceops.com"],
             },
         )
         return project
 
     def seed_additional_projects(self, lab, users, inventory_item):
-        manager = users["lab.manager@technoventor.com"]
-        student = users["student@technoventor.com"]
+        manager = users["lab.manager@makerspaceops.com"]
+        student = users["student@makerspaceops.com"]
 
         active_project, _ = Project.objects.update_or_create(
             lab=lab,
@@ -427,7 +428,7 @@ class Command(BaseCommand):
         )
         ProjectUser.objects.update_or_create(
             project=planning_project,
-            user=users["member@technoventor.com"],
+            user=users["member@makerspaceops.com"],
             defaults={"is_owner": False, "created_by": student},
         )
 
@@ -459,7 +460,7 @@ class Command(BaseCommand):
                 "status": MachineStatus.ACTIVE,
                 "model_number": "TV-DEMO-3DP",
                 "serial_number": "DEMO-3DP-001",
-                "created_by": users["lab.manager@technoventor.com"],
+                "created_by": users["lab.manager@makerspaceops.com"],
             },
         )
         MachineLog.objects.get_or_create(
@@ -469,7 +470,7 @@ class Command(BaseCommand):
             reference="DEMO-SEED",
             defaults={
                 "notes": "Machine activated for demo testing.",
-                "created_by": users["lab.manager@technoventor.com"],
+                "created_by": users["lab.manager@makerspaceops.com"],
             },
         )
         MachineReservation.objects.update_or_create(
@@ -480,7 +481,7 @@ class Command(BaseCommand):
                 "booked_till": timezone.now() + timedelta(hours=4),
                 "status": "APPROVED",
                 "notes": "Demo reservation.",
-                "created_by": users["student@technoventor.com"],
+                "created_by": users["student@makerspaceops.com"],
             },
         )
         MachineReservation.objects.update_or_create(
@@ -491,7 +492,7 @@ class Command(BaseCommand):
                 "booked_till": timezone.now() + timedelta(days=1, hours=2),
                 "status": "PENDING",
                 "notes": "Pending reservation for approval queue demo.",
-                "created_by": users["member@technoventor.com"],
+                "created_by": users["member@makerspaceops.com"],
             },
         )
         return machine
@@ -499,40 +500,40 @@ class Command(BaseCommand):
     def seed_attendance(self, lab, users, roles):
         lab_user = LabUser.objects.get(
             lab=lab,
-            user=users["member@technoventor.com"],
+            user=users["member@makerspaceops.com"],
             role=roles["Student"],
         )
         check_in = timezone.now() - timedelta(hours=3)
         UserAttendance.objects.update_or_create(
             lab=lab,
-            user=users["member@technoventor.com"],
+            user=users["member@makerspaceops.com"],
             check_in_at=check_in,
             defaults={
                 "lab_user": lab_user,
                 "check_out_at": check_in + timedelta(hours=2),
                 "status": AttendanceStatus.PENDING,
                 "notes": "Demo pending attendance approval.",
-                "created_by": users["member@technoventor.com"],
+                "created_by": users["member@makerspaceops.com"],
             },
         )
 
     def seed_additional_attendance(self, lab, users, roles):
         student_lab_user = LabUser.objects.get(
             lab=lab,
-            user=users["student@technoventor.com"],
+            user=users["student@makerspaceops.com"],
             role=roles["Student"],
         )
         check_in = timezone.now() - timedelta(days=1, hours=2)
         UserAttendance.objects.update_or_create(
             lab=lab,
-            user=users["student@technoventor.com"],
+            user=users["student@makerspaceops.com"],
             check_in_at=check_in,
             defaults={
                 "lab_user": student_lab_user,
                 "check_out_at": check_in + timedelta(hours=3),
                 "status": AttendanceStatus.APPROVED,
                 "notes": "Approved attendance entry for analytics realism.",
-                "created_by": users["lab.manager@technoventor.com"],
+                "created_by": users["lab.manager@makerspaceops.com"],
             },
         )
 
@@ -555,12 +556,12 @@ class Command(BaseCommand):
             return
         subscription, _ = OrganisationSubscription.objects.update_or_create(
             organisation=org,
-            provider_subscription_id="sub_demo_technoventor",
+            provider_subscription_id="sub_demo_makerspaceops",
             defaults={
                 "plan": plan,
                 "status": SubscriptionStatus.ACTIVE,
                 "provider": "razorpay",
-                "provider_customer_id": "cust_demo_technoventor",
+                "provider_customer_id": "cust_demo_makerspaceops",
                 "starts_at": timezone.now() - timedelta(days=15),
                 "next_billing_at": timezone.now() + timedelta(days=15),
                 "created_by": creator,
@@ -568,7 +569,7 @@ class Command(BaseCommand):
         )
         invoice, _ = OrganisationSubscriptionInvoice.objects.update_or_create(
             organisation_subscription=subscription,
-            provider_invoice_id="inv_demo_technoventor",
+            provider_invoice_id="inv_demo_makerspaceops",
             defaults={
                 "status": "paid",
                 "amount": plan.amount,
@@ -582,7 +583,7 @@ class Command(BaseCommand):
         )
         OrganisationSubscriptionPayment.objects.update_or_create(
             invoice=invoice,
-            provider_payment_id="pay_demo_technoventor",
+            provider_payment_id="pay_demo_makerspaceops",
             defaults={
                 "method": "card",
                 "status": "captured",

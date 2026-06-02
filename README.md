@@ -1,6 +1,6 @@
-# Technoventor MIS Django Backend
+# MakerSpace Ops MIS Django Backend
 
-Django REST API for the Technoventor MIS.
+Django REST API for the MakerSpace Ops MIS.
 
 ## Deploy On Render
 

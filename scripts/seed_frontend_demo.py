@@ -33,12 +33,12 @@ from apps.projects.models import Project, ProjectOrder, ProjectOrderLine, Projec
 from apps.users.models import User
 
 
-PASSWORD = "Technoventor@123"
-ORG_SLUG = "technoventor-demo"
+PASSWORD = "MakerSpaceOps@123"
+ORG_SLUG = "makerspaceops-demo"
 
 ACCOUNTS = [
     {
-        "email": "platform.admin@technoventor.test",
+        "email": "platform.admin@makerspaceops.test",
         "first_name": "Platform",
         "last_name": "Admin",
         "is_staff": True,
@@ -47,32 +47,32 @@ ACCOUNTS = [
         "role": "Organisation Admin",
     },
     {
-        "email": "org.admin@technoventor.test",
+        "email": "org.admin@makerspaceops.test",
         "first_name": "Organisation",
         "last_name": "Admin",
         "org_admin": True,
         "role": "Organisation Admin",
     },
     {
-        "email": "lab.manager@technoventor.test",
+        "email": "lab.manager@makerspaceops.test",
         "first_name": "Lab",
         "last_name": "Manager",
         "role": "Lab Manager",
     },
     {
-        "email": "student@technoventor.test",
+        "email": "student@makerspaceops.test",
         "first_name": "Project",
         "last_name": "Student",
         "role": "Student",
     },
     {
-        "email": "lab.member@technoventor.test",
+        "email": "lab.member@makerspaceops.test",
         "first_name": "Lab",
         "last_name": "Member",
         "role": "Student",
     },
     {
-        "email": "join.requester@technoventor.test",
+        "email": "join.requester@makerspaceops.test",
         "first_name": "Join",
         "last_name": "Requester",
         "role": None,
@@ -133,20 +133,20 @@ def role_permissions(role_name: str):
 
 def run():
     users = {account["email"]: upsert_user(account) for account in ACCOUNTS}
-    owner = users["platform.admin@technoventor.test"]
+    owner = users["platform.admin@makerspaceops.test"]
 
     org, _ = Organisation.objects.get_or_create(
         slug=ORG_SLUG,
         defaults={
-            "name": "Technoventor Demo Organisation",
+            "name": "MakerSpace Ops Demo Organisation",
             "description": "Local demo tenant for premium MIS workflow testing.",
             "phone": "+91 99999 00000",
-            "website": "https://technoventor.com",
+            "website": "https://makerspaceops.com",
             "address": {"city": "Nagpur", "state": "Maharashtra", "country": "India"},
             "created_by": owner,
         },
     )
-    org.name = "Technoventor Demo Organisation"
+    org.name = "MakerSpace Ops Demo Organisation"
     org.description = "Local demo tenant for premium MIS workflow testing."
     org.is_active = True
     org.save()
@@ -169,7 +169,7 @@ def run():
 
     for account in ACCOUNTS:
         user = users[account["email"]]
-        if account["email"] == "join.requester@technoventor.test":
+        if account["email"] == "join.requester@makerspaceops.test":
             continue
         OrganisationUser.objects.get_or_create(
             organisation=org,
@@ -188,7 +188,7 @@ def run():
                 defaults={"role": role, "created_by": owner},
             )
 
-    lab_member = LabUser.objects.get(lab=lab, user=users["lab.member@technoventor.test"])
+    lab_member = LabUser.objects.get(lab=lab, user=users["lab.member@makerspaceops.test"])
     LabUserRFID.objects.get_or_create(
         lab_user=lab_member,
         defaults={"rfid_uid": "DEMO-RFID-001", "created_by": owner},
@@ -197,18 +197,18 @@ def run():
     OrganisationJoinRequest.objects.get_or_create(
         organisation=org,
         lab=lab,
-        user=users["join.requester@technoventor.test"],
+        user=users["join.requester@makerspaceops.test"],
         defaults={
             "status": OrganisationJoinRequestStatus.PENDING,
             "message": "Please add me to the demo workflow lab.",
-            "created_by": users["join.requester@technoventor.test"],
+            "created_by": users["join.requester@makerspaceops.test"],
         },
     )
 
     unit, _ = ItemUnit.objects.get_or_create(
         lab=lab,
-        name="Piece",
-        defaults={"symbol": "pcs", "created_by": owner},
+        name="Nos",
+        defaults={"symbol": "nos", "created_by": owner},
     )
     category, _ = ItemCategory.objects.get_or_create(
         lab=lab,
@@ -279,23 +279,23 @@ def run():
             "description": "Demo project for project, order, and machine reservation workflows.",
             "priority": "high",
             "start_date": timezone.localdate(),
-            "created_by": users["student@technoventor.test"],
+            "created_by": users["student@makerspaceops.test"],
         },
     )
     ProjectUser.objects.get_or_create(
         project=project,
-        user=users["student@technoventor.test"],
+        user=users["student@makerspaceops.test"],
         defaults={"is_owner": True, "created_by": owner},
     )
     ProjectUser.objects.get_or_create(
         project=project,
-        user=users["lab.member@technoventor.test"],
+        user=users["lab.member@makerspaceops.test"],
         defaults={"is_owner": False, "created_by": owner},
     )
     order, _ = ProjectOrder.objects.get_or_create(
         project=project,
         notes="Demo inventory order for Arduino boards.",
-        defaults={"created_by": users["student@technoventor.test"]},
+        defaults={"created_by": users["student@makerspaceops.test"]},
     )
     ProjectOrderLine.objects.get_or_create(
         project_order=order,
@@ -312,13 +312,13 @@ def run():
 
     UserAttendance.objects.get_or_create(
         lab=lab,
-        user=users["lab.member@technoventor.test"],
+        user=users["lab.member@makerspaceops.test"],
         check_in_at=timezone.now() - timedelta(hours=3),
         defaults={
             "lab_user": lab_member,
             "check_out_at": timezone.now() - timedelta(hours=1),
             "status": AttendanceStatus.APPROVED,
-            "approved_by": users["lab.manager@technoventor.test"],
+            "approved_by": users["lab.manager@makerspaceops.test"],
             "approved_at": timezone.now() - timedelta(minutes=30),
             "created_by": owner,
         },
@@ -328,11 +328,11 @@ def run():
     if plan:
         subscription, _ = OrganisationSubscription.objects.get_or_create(
             organisation=org,
-            provider_subscription_id="sub_demo_technoventor",
+            provider_subscription_id="sub_demo_makerspaceops",
             defaults={
                 "plan": plan,
                 "status": SubscriptionStatus.ACTIVE,
-                "provider_customer_id": "cust_demo_technoventor",
+                "provider_customer_id": "cust_demo_makerspaceops",
                 "starts_at": timezone.now(),
                 "next_billing_at": timezone.now() + timedelta(days=30),
                 "created_by": owner,
@@ -340,7 +340,7 @@ def run():
         )
         invoice, _ = OrganisationSubscriptionInvoice.objects.get_or_create(
             organisation_subscription=subscription,
-            provider_invoice_id="inv_demo_technoventor_001",
+            provider_invoice_id="inv_demo_makerspaceops_001",
             defaults={
                 "status": "paid",
                 "amount": plan.amount,
@@ -354,13 +354,13 @@ def run():
         )
         OrganisationSubscriptionPayment.objects.get_or_create(
             invoice=invoice,
-            provider_payment_id="pay_demo_technoventor_001",
+            provider_payment_id="pay_demo_makerspaceops_001",
             defaults={
                 "method": "upi",
                 "status": "captured",
                 "amount": plan.amount,
                 "currency": plan.currency,
-                "email": "platform.admin@technoventor.test",
+                "email": "platform.admin@makerspaceops.test",
                 "captured_at": timezone.now(),
             },
         )

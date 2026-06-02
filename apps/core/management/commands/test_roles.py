@@ -13,7 +13,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         self.stdout.write("=================================================================")
-        self.stdout.write("              TECHNOVENTOR LRP ROLE ENFORCEMENT AUDIT            ")
+        self.stdout.write("              MAKERSPACE OPS LRP ROLE ENFORCEMENT AUDIT          ")
         self.stdout.write("=================================================================")
 
         with transaction.atomic():
@@ -42,10 +42,10 @@ class Command(BaseCommand):
 
     def setup_organisation(self):
         org, created = Organisation.objects.get_or_create(
-            slug="technoventor-innovations",
+            slug="makerspaceops",
             defaults={
-                "name": "Technoventor Innovations",
-                "description": "A Makerspace Company",
+                "name": "MakerSpace Ops",
+                "description": "Makerspace Operating System",
                 "is_active": True
             }
         )
@@ -113,10 +113,10 @@ class Command(BaseCommand):
     def provision_users(self):
         self.stdout.write("Provisioning active user accounts for audit...")
         user_profiles = [
-            ("admin@technoventor.com", "Alex", "Admin"),
-            ("manager@technoventor.com", "Sarah", "Manager"),
-            ("student@technoventor.com", "David", "Student"),
-            ("viewer@technoventor.com", "Rohan", "Viewer")
+            ("admin@makerspaceops.com", "Alex", "Admin"),
+            ("manager@makerspaceops.com", "Sarah", "Manager"),
+            ("student@makerspaceops.com", "David", "Student"),
+            ("viewer@makerspaceops.com", "Rohan", "Viewer")
         ]
         users = {}
         for email, fname, lname in user_profiles:
@@ -136,16 +136,16 @@ class Command(BaseCommand):
         self.stdout.write("Mapping users to Tenant Membership and Lab Facilities...")
         
         # Org Membership Mapping
-        OrganisationUser.objects.create(organisation=org, user=users["admin@technoventor.com"], is_admin=True)
-        OrganisationUser.objects.create(organisation=org, user=users["manager@technoventor.com"], is_admin=False)
-        OrganisationUser.objects.create(organisation=org, user=users["student@technoventor.com"], is_admin=False)
-        OrganisationUser.objects.create(organisation=org, user=users["viewer@technoventor.com"], is_admin=False)
+        OrganisationUser.objects.create(organisation=org, user=users["admin@makerspaceops.com"], is_admin=True)
+        OrganisationUser.objects.create(organisation=org, user=users["manager@makerspaceops.com"], is_admin=False)
+        OrganisationUser.objects.create(organisation=org, user=users["student@makerspaceops.com"], is_admin=False)
+        OrganisationUser.objects.create(organisation=org, user=users["viewer@makerspaceops.com"], is_admin=False)
 
         # Lab Membership Mapping with Scoped Roles
-        LabUser.objects.create(lab=lab, user=users["admin@technoventor.com"], role=roles["Organisation Admin"])
-        LabUser.objects.create(lab=lab, user=users["manager@technoventor.com"], role=roles["Lab Manager"])
-        LabUser.objects.create(lab=lab, user=users["student@technoventor.com"], role=roles["Student"])
-        LabUser.objects.create(lab=lab, user=users["viewer@technoventor.com"], role=roles["Student"])
+        LabUser.objects.create(lab=lab, user=users["admin@makerspaceops.com"], role=roles["Organisation Admin"])
+        LabUser.objects.create(lab=lab, user=users["manager@makerspaceops.com"], role=roles["Lab Manager"])
+        LabUser.objects.create(lab=lab, user=users["student@makerspaceops.com"], role=roles["Student"])
+        LabUser.objects.create(lab=lab, user=users["viewer@makerspaceops.com"], role=roles["Student"])
 
     def run_security_audit(self, lab, users):
         self.stdout.write("\n------------------ EXECUTING live SECURITY ASSERTIONS ------------------")
@@ -172,18 +172,18 @@ class Command(BaseCommand):
                 raise AssertionError(f"Security Assertion failed for {user.email} -> {codename}")
 
         # 1. Test STUDENT permissions (reserve and read, no writing supplies)
-        assert_permission(users["student@technoventor.com"], "inventory:read", expected=True)
-        assert_permission(users["student@technoventor.com"], "machines:reserve", expected=True)
-        assert_permission(users["student@technoventor.com"], "inventory:write", expected=False)
+        assert_permission(users["student@makerspaceops.com"], "inventory:read", expected=True)
+        assert_permission(users["student@makerspaceops.com"], "machines:reserve", expected=True)
+        assert_permission(users["student@makerspaceops.com"], "inventory:write", expected=False)
 
         # 2. Test LAB MANAGER permissions (Full writing control on lab)
-        assert_permission(users["manager@technoventor.com"], "inventory:write", expected=True)
-        assert_permission(users["manager@technoventor.com"], "machines:write", expected=True)
-        assert_permission(users["manager@technoventor.com"], "settings:write", expected=True)
+        assert_permission(users["manager@makerspaceops.com"], "inventory:write", expected=True)
+        assert_permission(users["manager@makerspaceops.com"], "machines:write", expected=True)
+        assert_permission(users["manager@makerspaceops.com"], "settings:write", expected=True)
 
         # 3. Test ORG ADMIN permissions (Universal rights)
-        assert_permission(users["admin@technoventor.com"], "inventory:write", expected=True)
-        assert_permission(users["admin@technoventor.com"], "billing:write", expected=True)
-        assert_permission(users["admin@technoventor.com"], "settings:write", expected=True)
+        assert_permission(users["admin@makerspaceops.com"], "inventory:write", expected=True)
+        assert_permission(users["admin@makerspaceops.com"], "billing:write", expected=True)
+        assert_permission(users["admin@makerspaceops.com"], "settings:write", expected=True)
 
         self.stdout.write("------------------ SECURITY ASSERTIONS PASSED CLEANLY! -----------------\n")
