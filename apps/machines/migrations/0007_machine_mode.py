@@ -12,7 +12,7 @@ class Migration(migrations.Migration):
             model_name="machine",
             name="mode",
             field=models.CharField(
-                choices=[("MACHINE", "MACHINE"), ("ATTENDANCE", "ATTENDANCE")],
+                choices=[("MACHINE", "Machine"), ("ATTENDANCE", "Attendance")],
                 db_index=True,
                 default="MACHINE",
                 help_text="MACHINE requires booking policy; ATTENDANCE records attendance only.",
