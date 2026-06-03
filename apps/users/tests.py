@@ -179,7 +179,13 @@ def test_user_serializer_member_ui_context():
     assert ui_context["capabilities"]["can_manage_inventory_any_lab"] is False
     assert ui_context["default_context"]["default_organisation_id"] is None
     assert ui_context["default_context"]["default_lab_id"] is None
-    assert ui_context["navigation_sections"] == ["overview", "my_labs", "bookings", "profile"]
+    assert ui_context["navigation_sections"] == [
+        "organisations",
+        "overview",
+        "my_labs",
+        "bookings",
+        "profile",
+    ]
     assert ui_context["badges"] == []
 
 
@@ -238,7 +244,14 @@ def test_user_serializer_invited_org_admin_gets_admin_ui_context():
     ui_context = serializer.data["ui_context"]
 
     assert serializer.data["account_type"] == "member"
-    assert ui_context["navigation_sections"] == ["overview", "labs", "members", "profile"]
+    assert ui_context["navigation_sections"] == [
+        "organisations",
+        "overview",
+        "labs",
+        "members",
+        "organisation_settings",
+        "profile",
+    ]
     assert ui_context["capabilities"]["can_manage_org_settings"] is True
     assert ui_context["capabilities"]["can_invite_members"] is True
     assert ui_context["capabilities"]["can_view_billing"] is False

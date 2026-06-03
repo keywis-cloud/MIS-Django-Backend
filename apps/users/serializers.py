@@ -110,19 +110,34 @@ class UserSerializer(serializers.ModelSerializer):
                 "organisation_created": bool(created_org_ids),
                 "labs_count": 0 if not created_org_ids else self._count_owner_labs(created_org_ids),
             }
-            navigation_sections = ["overview", "labs", "members", "billing", "profile"]
+            navigation_sections = [
+                "organisations",
+                "overview",
+                "labs",
+                "members",
+                "organisation_settings",
+                "billing",
+                "profile",
+            ]
         elif is_org_admin_anywhere:
             onboarding_state = {
                 "joined_organisations_count": len(joined_org_ids),
                 "pending_invites_count": pending_invites_count,
             }
-            navigation_sections = ["overview", "labs", "members", "profile"]
+            navigation_sections = [
+                "organisations",
+                "overview",
+                "labs",
+                "members",
+                "organisation_settings",
+                "profile",
+            ]
         else:
             onboarding_state = {
                 "joined_organisations_count": len(joined_org_ids),
                 "pending_invites_count": pending_invites_count,
             }
-            navigation_sections = ["overview", "my_labs", "bookings", "profile"]
+            navigation_sections = ["organisations", "overview", "my_labs", "bookings", "profile"]
 
         badges = []
         if is_owner:
