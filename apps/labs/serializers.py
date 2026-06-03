@@ -2,6 +2,7 @@ from rest_framework import serializers
 from apps.labs.models import Lab, LabUser, LabUserRFID
 from apps.users.serializers import UserSerializer
 from apps.iam.serializers import RoleSerializer
+from apps.core.image_fields import NullableImageUrlField
 
 
 class LabSerializer(serializers.ModelSerializer):
@@ -49,6 +50,8 @@ class LabBookingPolicySerializer(serializers.ModelSerializer):
 
 
 class LabCreateSerializer(serializers.ModelSerializer):
+    image_url = NullableImageUrlField()
+
     class Meta:
         model = Lab
         fields = [

@@ -11,6 +11,7 @@ from apps.machines.models import (
 from apps.inventory.models import InventoryItem
 from apps.inventory.booking_availability import available_quantity_for_booking
 from apps.inventory.unit_conversion import convert_to_stock_unit
+from apps.core.image_fields import NullableImageUrlField
 
 
 class MachineAttributeSerializer(serializers.ModelSerializer):
@@ -36,6 +37,7 @@ class MachineSerializer(serializers.ModelSerializer):
 
 class MachineCreateSerializer(serializers.ModelSerializer):
     mode = serializers.ChoiceField(choices=MachineMode.choices, required=False)
+    image_url = NullableImageUrlField()
 
     class Meta:
         model = Machine

@@ -4,6 +4,7 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from apps.users.models import User, UserNotification
 from apps.iam.role_labels import to_display_role_name
+from apps.core.image_fields import NullableImageUrlField
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -171,6 +172,8 @@ class UserSerializer(serializers.ModelSerializer):
 
 
 class UserUpdateSerializer(serializers.ModelSerializer):
+    image_url = NullableImageUrlField()
+
     class Meta:
         model = User
         fields = ["first_name", "last_name", "phone_number", "image_url"]

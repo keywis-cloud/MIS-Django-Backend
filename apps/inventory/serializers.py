@@ -10,6 +10,7 @@ from apps.inventory.models import (
     ItemAttribute,
     InventoryMovement,
 )
+from apps.core.image_fields import NullableImageUrlField
 
 
 class ItemCategorySerializer(serializers.ModelSerializer):
@@ -111,6 +112,8 @@ class InventoryItemSerializer(serializers.ModelSerializer):
 
 
 class InventoryItemCreateSerializer(serializers.ModelSerializer):
+    image_url = NullableImageUrlField()
+
     class Meta:
         model = InventoryItem
         fields = ["category", "unit", "name", "sku", "description", "type", "threshold", "image_url"]

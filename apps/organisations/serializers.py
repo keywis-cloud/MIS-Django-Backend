@@ -10,6 +10,7 @@ from apps.labs.models import Lab
 from apps.iam.models import Role
 from apps.iam.role_defaults import normalize_role_name
 from apps.users.serializers import UserSerializer
+from apps.core.image_fields import NullableImageUrlField
 
 
 class OrganisationSerializer(serializers.ModelSerializer):
@@ -37,6 +38,8 @@ class OrganisationSerializer(serializers.ModelSerializer):
 
 
 class OrganisationCreateSerializer(serializers.ModelSerializer):
+    logo_url = NullableImageUrlField()
+
     class Meta:
         model = Organisation
         fields = ["name", "slug", "description", "phone", "website", "address", "logo_url"]
