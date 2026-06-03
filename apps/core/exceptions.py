@@ -12,6 +12,39 @@ from rest_framework.views import exception_handler
 from rest_framework.response import Response
 from rest_framework import status
 
+from apps.core.error_messages import humanize_error_message, humanize_field_error
+
+
+def _format_validation_message(detail):
+    """Turn DRF validation detail into a single human-readable message."""
+    if isinstance(detail, dict):
+        if set(detail.keys()) == {"detail"}:
+            return humanize_error_message(str(detail["detail"]))
+
+        messages = []
+        for key, value in detail.items():
+            if key == "detail":
+                messages.append(str(value))
+                continue
+            if isinstance(value, list):
+                for item in value:
+                    if key in ("non_field_errors", "message"):
+                        messages.append(humanize_error_message(str(item)))
+                    else:
+                        messages.append(humanize_field_error(key, str(item)))
+            elif isinstance(value, dict):
+                nested = _format_validation_message(value)
+                if nested:
+                    messages.append(humanize_field_error(key, nested))
+            else:
+                messages.append(humanize_field_error(key, str(value)))
+        return " ".join(messages) if messages else "Please check the form and try again."
+
+    if isinstance(detail, list):
+        return str(detail[0]) if detail else "Validation error"
+
+    return str(detail)
+
 
 def custom_exception_handler(exc, context):
     """Custom exception handler that returns consistent error envelopes."""
@@ -22,17 +55,19 @@ def custom_exception_handler(exc, context):
 
         # Extract a human-readable message
         if isinstance(detail, dict):
-            if "detail" in detail:
-                message = str(detail["detail"])
+            if "detail" in detail and not any(
+                key != "detail" for key in detail.keys()
+            ):
+                message = humanize_error_message(str(detail["detail"]))
                 code = getattr(detail["detail"], "code", "error")
             else:
-                message = "Validation error"
+                message = _format_validation_message(detail)
                 code = "validation_error"
         elif isinstance(detail, list):
-            message = str(detail[0]) if detail else "Error"
+            message = humanize_error_message(str(detail[0])) if detail else "Something went wrong. Please try again."
             code = getattr(detail[0], "code", "error") if detail else "error"
         else:
-            message = str(detail)
+            message = humanize_error_message(str(detail))
             code = "error"
 
         response.data = {

@@ -22,6 +22,7 @@ from apps.organisations.models import (
 from apps.organisations.serializers import (
     OrganisationSerializer,
     OrganisationCreateSerializer,
+    OrganisationUpdateSerializer,
     OrganisationUserSerializer,
     OrganisationInviteSerializer,
     OrganisationInviteCreateSerializer,
@@ -98,7 +99,7 @@ class OrganisationDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_serializer_class(self):
         if self.request.method in ("PUT", "PATCH"):
-            return OrganisationCreateSerializer
+            return OrganisationUpdateSerializer
         return OrganisationSerializer
 
     def get_queryset(self):
@@ -109,6 +110,18 @@ class OrganisationDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_object(self):
         return get_object_or_404(self.get_queryset(), pk=self.kwargs["org_id"])
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop("partial", False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        self.perform_update(serializer)
+        output = OrganisationSerializer(
+            serializer.instance,
+            context=self.get_serializer_context(),
+        )
+        return Response(output.data)
 
     def perform_destroy(self, instance):
         instance.soft_delete(deleted_by=self.request.user)

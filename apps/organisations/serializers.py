@@ -11,6 +11,7 @@ from apps.iam.models import Role
 from apps.iam.role_defaults import normalize_role_name
 from apps.users.serializers import UserSerializer
 from apps.core.image_fields import NullableImageUrlField
+from apps.core.validators import coerce_json_object_field
 
 
 class OrganisationSerializer(serializers.ModelSerializer):
@@ -46,15 +47,34 @@ class OrganisationCreateSerializer(serializers.ModelSerializer):
 
     def validate_slug(self, value):
         if Organisation.objects.filter(slug=value).exists():
-            raise serializers.ValidationError("An organisation with this slug already exists.")
+            raise serializers.ValidationError(
+                "That organisation link is already taken. Please choose a different one."
+            )
         return value
 
     def validate_address(self, value):
-        if value in (None, ""):
-            return {}
-        if not isinstance(value, dict):
-            raise serializers.ValidationError("Address must be a JSON object.")
-        return value
+        return coerce_json_object_field(value, field_label="Address")
+
+
+class OrganisationUpdateSerializer(serializers.ModelSerializer):
+    """Partial updates for an existing organisation (slug is immutable)."""
+
+    logo_url = NullableImageUrlField()
+
+    class Meta:
+        model = Organisation
+        fields = ["name", "description", "phone", "website", "address", "logo_url"]
+        extra_kwargs = {
+            "name": {"required": False},
+            "description": {"required": False},
+            "phone": {"required": False},
+            "website": {"required": False},
+            "address": {"required": False},
+        }
+
+    def validate_address(self, value):
+        fallback = self.instance.address if self.instance else {}
+        return coerce_json_object_field(value, fallback=fallback, field_label="Address")
 
 
 class OrganisationUserSerializer(serializers.ModelSerializer):
