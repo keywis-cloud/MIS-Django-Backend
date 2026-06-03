@@ -103,14 +103,14 @@ class ManagerMachineAccessTests(TestCase):
         self.assertEqual(response.data["error"], False)
         self.assertIn("linked", response.data["data"])
 
-    def test_manager_cannot_view_iot_install_setup_code(self):
+    def test_manager_can_view_iot_install_setup_code(self):
         self.client.force_authenticate(user=self.manager)
 
         response = self.client.get(
             self._path(f"labs/{self.lab.id}/{self.machine.id}/iot-install/")
         )
 
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(response.data["error"], True)
-        self.assertEqual(response.data["code"], "machine_iot_install_forbidden")
-        self.assertIn("organisation admins", response.data["message"])
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["error"], False)
+        self.assertEqual(response.data["data"]["setup_code"], self.machine.setup_code)
+        self.assertEqual(response.data["data"]["machine_name"], self.machine.name)

@@ -736,7 +736,7 @@ class MachineIoTDeviceView(APIView):
 
 @extend_schema(tags=["Machines - IoT"])
 class MachineIoTInstallView(APIView):
-    """One-time installer sticker: setup code only (organisation admin)."""
+    """One-time installer sticker: setup code (lab manager or organisation admin)."""
 
     permission_classes = [IsAuthenticatedWithJWT]
 
@@ -747,9 +747,9 @@ class MachineIoTInstallView(APIView):
             lab_id=lab_id,
             deleted_at__isnull=True,
         )
-        if not _user_is_org_admin(request.user, machine.lab.organisation_id):
+        if not _user_can_manage_lab_iot(request.user, machine.lab):
             return _forbidden_response(
-                "Only organisation admins can view installer setup codes.",
+                "Only lab managers or organisation admins can view installer setup codes.",
                 code="machine_iot_install_forbidden",
             )
         return Response(
@@ -761,8 +761,8 @@ class MachineIoTInstallView(APIView):
                     "api_url": iot_service.resolve_public_api_base_url(request),
                     "instructions": (
                         "Print this code on the reader label. Installer enters WiFi + setup code "
-                        "in the device setup page once. Lab managers only approve bookings; "
-                        "students tap RFID at the machine."
+                        "in the device setup page once. Students tap RFID at the machine during "
+                        "approved booking slots."
                     ),
                 },
             }
@@ -771,7 +771,7 @@ class MachineIoTInstallView(APIView):
 
 @extend_schema(tags=["Machines - IoT"])
 class MachineIoTFirmwareConfigView(APIView):
-    """Legacy: full firmware JSON (organisation admin only — use setup code for new installs)."""
+    """Legacy: full firmware JSON (lab manager or org admin — use setup code for new installs)."""
 
     permission_classes = [IsAuthenticatedWithJWT]
 
@@ -782,9 +782,9 @@ class MachineIoTFirmwareConfigView(APIView):
             lab_id=lab_id,
             deleted_at__isnull=True,
         )
-        if not _user_is_org_admin(request.user, machine.lab.organisation_id):
+        if not _user_can_manage_lab_iot(request.user, machine.lab):
             return _forbidden_response(
-                "Use machine reader status. Installer setup is organisation-admin only.",
+                "Use machine reader status. Installer setup requires lab manager or organisation admin access.",
                 code="machine_iot_firmware_forbidden",
             )
         return Response(
