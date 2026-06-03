@@ -1,7 +1,7 @@
 """
 Attendance views.
-  - Lab attendance is auto-recorded via POST /api/v1/machines/iot/consume/ (machine API key).
-  - Dashboard list/approve/regularize: JWT auth.
+  - RFID hardware: POST /api/v1/machines/iot/consume/ (unchanged ESP32 contract).
+  - Dashboard: JWT list, approve, regularize, and separate check-in / check-out.
 """
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
@@ -11,17 +11,20 @@ from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema
 
 from apps.core.permissions import IsAuthenticatedWithJWT
+from apps.labs.models import Lab
 from apps.attendance.models import UserAttendance, AttendanceStatus
 from apps.attendance.serializers import (
     UserAttendanceSerializer,
     AttendanceApproveSerializer,
     AttendanceRegularizeSerializer,
+    AttendanceLabActionSerializer,
 )
+from apps.attendance import services as attendance_service
 
 _DEPRECATED_IOT_ATTENDANCE = (
     "Standalone attendance IoT endpoints are retired. "
     "Use POST /api/v1/machines/iot/consume/ with machine_api_key and user_rfid; "
-    "attendance for the machine's lab is recorded automatically when the user unlocks the machine."
+    "attendance for the machine's lab is recorded automatically."
 )
 
 
@@ -143,6 +146,51 @@ class MyAttendanceListCreateView(APIView):
             UserAttendanceSerializer(attendance).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+@extend_schema(tags=["Attendance"])
+class MyAttendanceCheckInView(APIView):
+    """Check in to the lab from the portal (JWT)."""
+
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def post(self, request):
+        serializer = AttendanceLabActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        lab = get_object_or_404(
+            Lab,
+            pk=serializer.validated_data["lab_id"],
+            deleted_at__isnull=True,
+        )
+        record = attendance_service.dashboard_check_in(lab, request.user)
+        return Response(
+            UserAttendanceSerializer(record).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+@extend_schema(tags=["Attendance"])
+class MyAttendanceCheckOutView(APIView):
+    """Check out of the lab from the portal (JWT)."""
+
+    permission_classes = [IsAuthenticatedWithJWT]
+
+    def post(self, request):
+        serializer = AttendanceLabActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        lab = get_object_or_404(
+            Lab,
+            pk=serializer.validated_data["lab_id"],
+            deleted_at__isnull=True,
+        )
+        try:
+            record = attendance_service.dashboard_check_out(lab, request.user)
+        except ValueError as exc:
+            return Response(
+                {"error": True, "message": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(UserAttendanceSerializer(record).data)
 
 
 @extend_schema(tags=["Attendance"])

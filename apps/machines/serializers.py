@@ -90,11 +90,19 @@ class MachineReservationSerializer(serializers.ModelSerializer):
         model = MachineReservation
         fields = [
             "id", "machine", "project", "booked_from", "booked_till",
+            "checked_in_at", "checked_out_at",
             "status", "notes", "machine_name", "project_title",
             "machine_detail", "materials", "material_details",
             "requested_by_name", "created_at", "updated_at",
         ]
-        read_only_fields = ["id", "status", "created_at", "updated_at"]
+        read_only_fields = [
+            "id",
+            "status",
+            "checked_in_at",
+            "checked_out_at",
+            "created_at",
+            "updated_at",
+        ]
 
     def get_requested_by_name(self, obj):
         if not obj.created_by_id:
@@ -224,6 +232,35 @@ class MachineReservationSerializer(serializers.ModelSerializer):
                 }
             )
         return normalized
+
+
+class MachineUsageSerializer(serializers.ModelSerializer):
+    """Self-service machine session history (bookings + RFID usage timestamps)."""
+
+    machine_name = serializers.CharField(source="machine.name", read_only=True)
+    project_title = serializers.CharField(source="project.name", read_only=True)
+    lab_id = serializers.IntegerField(source="machine.lab_id", read_only=True)
+    lab_name = serializers.CharField(source="machine.lab.name", read_only=True)
+
+    class Meta:
+        model = MachineReservation
+        fields = [
+            "id",
+            "lab_id",
+            "lab_name",
+            "machine",
+            "machine_name",
+            "project",
+            "project_title",
+            "booked_from",
+            "booked_till",
+            "checked_in_at",
+            "checked_out_at",
+            "status",
+            "notes",
+            "created_at",
+        ]
+        read_only_fields = fields
 
 
 class MachineReservationActionSerializer(serializers.Serializer):

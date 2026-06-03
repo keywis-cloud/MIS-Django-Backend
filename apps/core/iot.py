@@ -254,19 +254,38 @@ def toggle_machine_for_rfid(
             MachineStatus.FAULTY,
         ):
             raise ValueError(f"Machine is {machine.status} and cannot be used.")
-        record = auto_check_in(lab, rfid, machine)
+
+        open_session = (
+            UserAttendance.objects.filter(
+                lab=lab,
+                user=user,
+                check_out_at__isnull=True,
+                deleted_at__isnull=True,
+            )
+            .order_by("-check_in_at")
+            .first()
+        )
+        if open_session:
+            record = auto_check_out(lab, user)
+            attendance_action = "check_out"
+            log_notes = f"Attendance check-out via RFID {rfid.rfid_uid}"
+        else:
+            record = auto_check_in(lab, rfid, machine)
+            attendance_action = "check_in"
+            log_notes = f"Attendance check-in via RFID {rfid.rfid_uid}"
+
         MachineLog.objects.create(
             machine=machine,
             previous_status=machine.status,
             new_status=machine.status,
-            notes=f"Attendance swipe via RFID {rfid.rfid_uid}",
+            notes=log_notes,
             reference=f"attendance:{record.pk}",
             created_by=user,
         )
         return ConsumeResult(
             new_status=machine.status,
             attendance_id=record.pk,
-            attendance_action="check_in",
+            attendance_action=attendance_action,
         )
 
     if machine.status in (

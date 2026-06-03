@@ -15,13 +15,8 @@ class UserAttendanceSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "status", "approved_by", "approved_at", "created_at"]
 
 
-class CheckInSerializer(serializers.Serializer):
-    """Used by IoT RFID terminal to record a check-in via lab API key."""
-    rfid_uid = serializers.CharField(max_length=100)
-
-
-class CheckOutSerializer(serializers.Serializer):
-    rfid_uid = serializers.CharField(max_length=100)
+class AttendanceLabActionSerializer(serializers.Serializer):
+    lab_id = serializers.IntegerField()
 
 
 class AttendanceApproveSerializer(serializers.Serializer):

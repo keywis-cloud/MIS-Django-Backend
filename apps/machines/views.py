@@ -40,6 +40,7 @@ from apps.machines.serializers import (
     MachineReservationConsumeDashboardSerializer,
     MachineConsumeSerializer,
     MachineProvisionSerializer,
+    MachineUsageSerializer,
 )
 from apps.labs.models import LabUserRFID
 from apps.labs.models import LabUser
@@ -337,6 +338,25 @@ class UserMachineReservationListView(generics.ListAPIView):
         if lab_id:
             qs = qs.filter(machine__lab_id=lab_id)
         return _filter_reservations_by_range(qs, self.request)
+
+
+@extend_schema(tags=["Machine Usage"])
+class MachineUsageMeListView(generics.ListAPIView):
+    """Self-service machine usage: approved bookings and RFID session timestamps."""
+
+    permission_classes = [IsAuthenticatedWithJWT]
+    serializer_class = MachineUsageSerializer
+
+    def get_queryset(self):
+        qs = MachineReservation.objects.filter(
+            project__project_users__user=self.request.user,
+            project__project_users__deleted_at__isnull=True,
+            deleted_at__isnull=True,
+        ).select_related("machine", "project", "machine__lab").distinct()
+        lab_id = self.request.query_params.get("lab_id")
+        if lab_id:
+            qs = qs.filter(machine__lab_id=lab_id)
+        return _filter_reservations_by_range(qs, self.request).order_by("-booked_from")
 
 
 @extend_schema(tags=["Machines - Reservations"])
